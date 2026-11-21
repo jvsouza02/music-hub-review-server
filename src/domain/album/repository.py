@@ -1,7 +1,8 @@
 from abc import abstractmethod, ABC
 from src.domain.album.entity import Album
 from uuid import UUID
-from typing import Any
+from decimal import Decimal
+from datetime import datetime
 
 class IAlbumRepository(ABC):
     @abstractmethod
@@ -29,8 +30,20 @@ class IAlbumRepository(ABC):
         ...
 
     @abstractmethod
-    async def update(self, album_id: UUID, data: dict[str, Any]) -> Album | None:
+    async def update_metadata(
+        self,
+        album_id: UUID,
+        *,
+        title: str,
+        release_date: str | None,
+        total_tracks: int,
+        metadata_updated_at: datetime,
+    ) -> Album | None:
         ...
+    
+    @abstractmethod
+    async def update_aggregation(self, album_id: UUID, *, average_score: Decimal | None, review_count: int) -> Album | None:
+                ...
 
     @abstractmethod
     async def delete(self, album_id: UUID) -> bool:

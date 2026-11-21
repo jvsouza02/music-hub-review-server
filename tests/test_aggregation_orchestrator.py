@@ -43,9 +43,14 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        async def update_album(album_id, data):
-            album.average_score = data["average_score"]
-            album.review_count = data["review_count"]
+        async def update_album(
+            album_id,
+            *,
+            average_score,
+            review_count,
+        ):
+            album.average_score = average_score
+            album.review_count = review_count
 
         album_repository = SimpleNamespace(
             get_by_id=AsyncMock(
@@ -54,7 +59,7 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             get_by_artist=AsyncMock(
                 return_value=[album]
             ),
-            update=AsyncMock(
+            update_aggregation=AsyncMock(
                 side_effect=update_album
             ),
         )
@@ -63,7 +68,7 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             get_by_id=AsyncMock(
                 return_value=artist
             ),
-            update=AsyncMock(),
+            update_aggregation=AsyncMock(),
         )
 
         await AggregationOrchestrator._cascade_album_and_artist(
@@ -73,20 +78,16 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             artist_repository,
         )
 
-        album_repository.update.assert_awaited_once_with(
+        album_repository.update_aggregation.assert_awaited_once_with(
             album_id,
-            {
-                "average_score": None,
-                "review_count": 0,
-            },
+            average_score=None,
+            review_count=0,
         )
 
-        artist_repository.update.assert_awaited_once_with(
+        artist_repository.update_aggregation.assert_awaited_once_with(
             artist_id,
-            {
-                "average_score": None,
-                "review_count": 0,
-            },
+            average_score=None,
+            review_count=0,
         )
 
 

@@ -6,7 +6,8 @@ from src.infrastructure.database.artist.model import ArtistModel
 from src.domain.artist.entity import Artist
 from sqlalchemy.exc import DBAPIError
 from uuid import UUID
-from typing import Any
+from datetime import datetime
+from decimal import Decimal
 
 
 class ArtistRepository(IArtistRepository):
@@ -78,30 +79,66 @@ class ArtistRepository(IArtistRepository):
         result = await self._session.execute(statement)
 
         return [ArtistMapper.to_entity(artist) for artist in result.scalars().all()]
+    
 
-    async def update(self, artist_id: UUID, data: list[str, Any]) -> Artist | None:
-            if data is None:
-                return None
-    
-            statement = (
-                update(ArtistModel)
-                .where(ArtistModel.id == artist_id)
-                .values(
-                    average_score=data.get("average_score"),
-                    review_count=data.get("review_count")
-                )
-                .returning(ArtistModel)
+    async def update_metadata(
+        self,
+        artist_id: UUID,
+        *,
+        name: str,
+        disambiguation: str | None,
+        country: str | None,
+        metadata_updated_at: datetime,
+    ) -> Artist | None:
+        statement = (
+            update(ArtistModel)
+            .where(ArtistModel.id == artist_id)
+            .values(
+                name=name,
+                disambiguation=disambiguation,
+                country=country,
+                metadata_updated_at=metadata_updated_at
             )
+            .returning(ArtistModel)
+        )
+
+        result = await self._session.execute(statement)
+        await self._session.commit()
+
+        updated_data = result.scalar_one_or_none()
+
+        if updated_data is None:
+            return None
+
+        return ArtistMapper.to_entity(updated_data)
     
-            result = await self._session.execute(statement)
-            await self._session.commit()
-    
-            updated_data = result.scalar_one_or_none()
-    
-            if updated_data is None:
-                return None
-    
-            return ArtistMapper.to_entity(updated_data)
+
+    async def update_aggregation(
+        self,
+        artist_id: UUID,
+        *,
+        average_score: Decimal | None,
+        review_count: int,
+    ) -> Artist | None:
+        statement = (
+            update(ArtistModel)
+            .where(ArtistModel.id == artist_id)
+            .values(
+                average_score=average_score,
+                review_count=review_count
+            )
+            .returning(ArtistModel)
+        )
+
+        result = await self._session.execute(statement)
+        await self._session.commit()
+
+        updated_data = result.scalar_one_or_none()
+
+        if updated_data is None:
+            return None
+
+        return ArtistMapper.to_entity(updated_data)
 
 
     async def delete(self, artist_id: UUID) -> bool:

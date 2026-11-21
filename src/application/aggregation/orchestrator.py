@@ -32,10 +32,10 @@ class AggregationOrchestrator:
                 
                 track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
-                await track_repo.update(track.id, {
-                    "average_score": track_average,
-                    "review_count": new_count
-                })
+                await track_repo.update_aggregation(track.id,
+                    average_score = track_average,
+                    review_count = new_count
+                )
 
                 await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
 
@@ -70,9 +70,9 @@ class AggregationOrchestrator:
                 
                 track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
-                await track_repo.update(track.id, {
-                    "average_score": track_average
-                })
+                await track_repo.update_aggregation(track.id,
+                    average_score = track_average
+                )
 
                 await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
 
@@ -108,11 +108,10 @@ class AggregationOrchestrator:
                     new_avg = ((current_avg * Decimal(current_count)) - deleted_score) / Decimal(new_count)
                     track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
 
-                # Atualiza a Faixa
-                await track_repo.update(track.id, {
-                    "average_score": track_average,
-                    "review_count": new_count
-                })
+                await track_repo.update_aggregation(track.id,
+                    average_score = track_average,
+                    review_count = new_count
+                )
 
                 await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
 
@@ -149,10 +148,10 @@ class AggregationOrchestrator:
                 album.average_score != album_agg.average
                 or album.review_count != album_agg.reviewed_count
             ):
-                await album_repo.update(album.id, {
-                    "average_score": album_agg.average,
-                    "review_count": album_agg.reviewed_count
-                })
+                await album_repo.update_aggregation(album.id,
+                    average_score = album_agg.average,
+                    review_count = album_agg.reviewed_count
+                )
 
             artist = await artist_repo.get_by_id(album.artist_id)
 
@@ -177,7 +176,7 @@ class AggregationOrchestrator:
                     artist.average_score != artist_agg.average
                     or artist.review_count != artist_agg.reviewed_count
                 ):
-                    await artist_repo.update(artist.id, {
-                        "average_score": artist_agg.average,
-                        "review_count": artist_agg.reviewed_count
-                    })
+                    await artist_repo.update_aggregation(artist.id,
+                        average_score = artist_agg.average,
+                        review_count = artist_agg.reviewed_count
+                    )

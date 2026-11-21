@@ -6,7 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy import select, update, delete
 from uuid import UUID
-from typing import Any
+from datetime import datetime
+from decimal import Decimal
 
 class AlbumRepository(IAlbumRepository):
     def __init__(self, session: AsyncSession):
@@ -91,29 +92,64 @@ class AlbumRepository(IAlbumRepository):
         return [AlbumMapper.to_entity(album) for album in result.scalars().all()]
 
 
-    async def update(self, album_id: UUID, data: list[str, Any]) -> Album | None:
-            if data is None:
-                return None
-    
-            statement = (
-                update(AlbumModel)
-                .where(AlbumModel.id == album_id)
-                .values(
-                    average_score=data.get("average_score"),
-                    review_count=data.get("review_count")
-                )
-                .returning(AlbumModel)
+    async def update_metadata(
+        self,
+        album_id: UUID,
+        *,
+        title: str,
+        release_date: str | None,
+        total_tracks: int,
+        metadata_updated_at: datetime,
+    ) -> Album | None:
+        statement = (
+            update(AlbumModel)
+            .where(AlbumModel.id == album_id)
+            .values(
+                title=title,
+                release_date=release_date,
+                total_tracks=total_tracks,
+                metadata_updated_at=metadata_updated_at,
             )
+            .returning(AlbumModel)
+        )
+
+        result = await self._session.execute(statement)
+        await self._session.commit()
+
+        updated_data = result.scalar_one_or_none()
+
+        if updated_data is None:
+            return None
+
+        return AlbumMapper.to_entity(updated_data)
     
-            result = await self._session.execute(statement)
-            await self._session.commit()
-    
-            updated_data = result.scalar_one_or_none()
-    
-            if updated_data is None:
-                return None
-    
-            return AlbumMapper.to_entity(updated_data)
+
+    async def update_aggregation(
+        self,
+        album_id: UUID,
+        *,
+        average_score: Decimal | None,
+        review_count: int,
+    ) -> Album | None:
+        statement = (
+            update(AlbumModel)
+            .where(AlbumModel.id == album_id)
+            .values(
+                average_score=average_score,
+                review_count=review_count
+            )
+            .returning(AlbumModel)
+        )
+
+        result = await self._session.execute(statement)
+        await self._session.commit()
+
+        updated_data = result.scalar_one_or_none()
+
+        if updated_data is None:
+            return None
+
+        return AlbumMapper.to_entity(updated_data)
     
 
     async def delete(self, album_id: UUID) -> bool:
@@ -123,7 +159,7 @@ class AlbumRepository(IAlbumRepository):
             .returning(AlbumModel)
         )
 
-        result = self._session.execute(statement)
+        result = await self._session.execute(statement)
         await self._session.commit()
 
         return result.rowcount > 0

@@ -1,7 +1,8 @@
 from uuid import UUID
 from .entity import Artist
 from abc import ABC, abstractmethod
-from typing import Any
+from datetime import datetime
+from decimal import Decimal
 
 class IArtistRepository(ABC):
     @abstractmethod
@@ -26,8 +27,12 @@ class IArtistRepository(ABC):
         ...
 
     @abstractmethod
-    async def update(self, artist_id: UUID, data: dict[str, Any]) -> Artist | None:
+    async def update_metadata(self, artist_id: UUID, *, name: str, disambiguation: str | None, country: str | None, metadata_updated_at: datetime) -> Artist | None:
         ...
+
+    @abstractmethod
+    async def update_aggregation(self, artist_id: UUID, *, average_score: Decimal | None, review_count: int) -> Artist | None:
+            ...
 
     @abstractmethod
     async def delete(self, artist_id: UUID) -> bool:

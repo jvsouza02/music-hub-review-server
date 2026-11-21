@@ -5,9 +5,12 @@ from src.infrastructure.database.track.mapper import TrackMapper
 from src.infrastructure.database.track.model import TrackModel
 from src.infrastructure.database.album.model import AlbumModel
 from sqlalchemy.exc import DBAPIError
-from typing import Any
+from decimal import Decimal
+from datetime import datetime
 from uuid import UUID
 from sqlalchemy import select, update, delete
+
+
 class TrackRepository(ITrackRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -72,7 +75,7 @@ class TrackRepository(ITrackRepository):
 
     async def get_by_mbids(self, mbids: list[str]) -> list[Track]:
         if not mbids:
-            return None
+            return []
 
         statement = select(TrackModel).where(TrackModel.mbid.in_(mbids))
         result = await self._session.execute(statement)
@@ -82,7 +85,7 @@ class TrackRepository(ITrackRepository):
 
     async def get_by_mbids_with_album_mbids(self, mbids: list[str]) -> list[tuple[Track, str]]:
         if not mbids:
-            return None
+            return []
 
         statement = (
             select(TrackModel, AlbumModel.mbid)
@@ -145,16 +148,51 @@ class TrackRepository(ITrackRepository):
         ]
     
 
-    async def update(self, track_id: UUID, data: list[str, Any]) -> Track | None:
-        if data is None:
-            return None
-
+    async def update_metadata(
+        self,
+        track_id: UUID,
+        *,
+        title: str,
+        position: int,
+        duration_ms: int | None,
+        metadata_updated_at: datetime,
+    ) -> Track | None:
         statement = (
             update(TrackModel)
             .where(TrackModel.id == track_id)
             .values(
-                average_score=data.get("average_score"),
-                review_count=data.get("review_count")
+                title=title,
+                position=position,
+                duration_ms=duration_ms,
+                metadata_updated_at=metadata_updated_at,
+            )
+            .returning(TrackModel)
+        )
+
+        result = await self._session.execute(statement)
+        await self._session.commit()
+
+        updated_data = result.scalar_one_or_none()
+
+        if updated_data is None:
+            return None
+
+        return TrackMapper.to_entity(updated_data)
+    
+
+    async def update_aggregation(
+        self,
+        track_id: UUID,
+        *,
+        average_score: Decimal | None,
+        review_count: int,
+    ) -> Track | None:
+        statement = (
+            update(TrackModel)
+            .where(TrackModel.id == track_id)
+            .values(
+                average_score=average_score,
+                review_count=review_count
             )
             .returning(TrackModel)
         )
