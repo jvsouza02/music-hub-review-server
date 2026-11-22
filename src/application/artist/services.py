@@ -27,9 +27,59 @@ class ArtistService:
         artist = await self._artist_repository.get_by_mbid(artist_mbid)
 
         if artist is None:
-            raise ArtistNotFoundException()
+            artist_data = await self._musicbrainz_client.get_artist(
+                artist_mbid
+            )
 
-        return artist
+            if (
+                not artist_data
+                or not isinstance(artist_data.get("id"), str)
+                or not isinstance(artist_data.get("name"), str)
+                or not artist_data["name"].strip()
+                or artist_data["id"].casefold() != artist_mbid.casefold()
+            ):
+                raise ArtistNotFoundException()
+
+            new_artist = Artist(
+                mbid=artist_data["id"],
+                name=artist_data["name"],
+                disambiguation=artist_data.get("disambiguation"),
+                country=artist_data.get("country"),
+            )
+
+            return await self._artist_repository.save(new_artist)
+
+        if not artist.is_stale():
+            return artist
+
+        artist_data = await self._musicbrainz_client.get_artist(
+            artist_mbid
+        )
+
+        if (
+            not artist_data
+            or not isinstance(artist_data.get("id"), str)
+            or not isinstance(artist_data.get("name"), str)
+            or not artist_data["name"].strip()
+            or artist_data["id"].casefold() != artist_mbid.casefold()
+        ):
+            return artist
+
+        refreshed_artist = artist.refresh_metadata(
+            name=artist_data["name"],
+            disambiguation=artist_data.get("disambiguation"),
+            country=artist_data.get("country"),
+        )
+
+        updated_artist = await self._artist_repository.update_metadata(
+            artist.id,
+            name=refreshed_artist.name,
+            disambiguation=refreshed_artist.disambiguation,
+            country=refreshed_artist.country,
+            metadata_updated_at=refreshed_artist.metadata_updated_at,
+        )
+
+        return updated_artist or refreshed_artist
 
 
     async def search_artists(self, query: str) -> list[dict]:
