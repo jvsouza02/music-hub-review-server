@@ -34,6 +34,7 @@ class IAlbumRepository(ABC):
         self,
         album_id: UUID,
         *,
+        artist_id: UUID,
         title: str,
         release_date: str | None,
         total_tracks: int,

@@ -1,17 +1,24 @@
-from pydantic import BaseModel, ConfigDict, Field
 from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class AlbumResponse(BaseModel):
     id: UUID
     mbid: str
     artist_id: UUID
     title: str
-    release_date: str
+    release_date: str | None = None
     total_tracks: int
-    average_score: float | None
+    average_score: float | None = None
     review_count: int
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class AlbumDetailsResponse(AlbumResponse):
+    artist_mbid: UUID
+    artist_name: str
 
 
 class AlbumSearchResult(BaseModel):
@@ -30,11 +37,11 @@ class AlbumFiltersParams(BaseModel):
         default=20,
         ge=1,
         le=100,
-        description="Quantidade de itens"
+        description="Quantidade de itens",
     )
 
     offset: int = Field(
         default=0,
         ge=0,
-        description="Pular X itens"
+        description="Pular X itens",
     )

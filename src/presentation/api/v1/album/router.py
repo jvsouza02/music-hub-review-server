@@ -1,6 +1,9 @@
 from fastapi import APIRouter, status, Depends, Query
 from .deps import get_album_service
-from .schema import AlbumResponse, AlbumFiltersParams, AlbumSearchResult
+from .schema import (
+    AlbumResponse, AlbumFiltersParams, AlbumSearchResult,
+    AlbumDetailsResponse
+)
 from src.application.album.services import AlbumService
 from src.application.track.services import TrackService
 from src.domain.track.entity import Track
@@ -42,7 +45,7 @@ async def get_album_by_id(
 
 @album_router.get(
     "/mbid/{album_mbid}",
-    response_model=AlbumResponse,
+    response_model=AlbumDetailsResponse,
     status_code=status.HTTP_200_OK,
     operation_id="getAlbumByMbid"
 )

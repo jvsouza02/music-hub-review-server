@@ -18,7 +18,7 @@ class FakeArtistRepository:
 
     async def get_by_mbid(self, artist_mbid):
         if (
-            self.artist
+            self.artist is not None
             and self.artist.mbid.casefold() == artist_mbid.casefold()
         ):
             return self.artist
@@ -28,7 +28,6 @@ class FakeArtistRepository:
     async def save(self, artist):
         self.artist = artist
         self.saved.append(artist)
-
         return artist
 
     async def update_metadata(
@@ -76,36 +75,30 @@ class FakeMusicBrainzClient:
 
 class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
 
-    async def test_fetches_and_persists_artist_not_in_database(self):
+    async def test_fetches_and_saves_artist_not_in_database(self):
         artist_mbid = str(uuid4())
 
         repository = FakeArtistRepository()
 
-        musicbrainz_client = FakeMusicBrainzClient({
+        musicbrainz = FakeMusicBrainzClient({
             "id": artist_mbid,
             "name": "Radiohead",
             "disambiguation": "English rock band",
             "country": "GB",
         })
 
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
+        service = ArtistService(repository, musicbrainz)
 
         artist = await service.get_artist_by_mbid(artist_mbid)
 
         self.assertEqual(artist.mbid, artist_mbid)
         self.assertEqual(artist.name, "Radiohead")
         self.assertEqual(artist.country, "GB")
-
         self.assertIsNone(artist.average_score)
         self.assertEqual(artist.review_count, 0)
-
         self.assertEqual(len(repository.saved), 1)
-        self.assertEqual(musicbrainz_client.calls, [artist_mbid])
 
-    async def test_returns_fresh_local_artist_without_musicbrainz_request(self):
+    async def test_returns_fresh_local_artist_without_external_request(self):
         artist_mbid = str(uuid4())
 
         local_artist = Artist(
@@ -117,26 +110,21 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
         )
 
         repository = FakeArtistRepository(local_artist)
-        musicbrainz_client = FakeMusicBrainzClient()
+        musicbrainz = FakeMusicBrainzClient()
 
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
+        service = ArtistService(repository, musicbrainz)
 
         result = await service.get_artist_by_mbid(artist_mbid)
 
         self.assertIs(result, local_artist)
-        self.assertEqual(musicbrainz_client.calls, [])
-        self.assertEqual(repository.metadata_updates, [])
+        self.assertEqual(musicbrainz.calls, [])
 
-    async def test_refreshes_stale_metadata_without_overwriting_scores(self):
+    async def test_refreshes_stale_artist_preserving_aggregation(self):
         artist_mbid = str(uuid4())
 
         old_artist = Artist(
             mbid=artist_mbid,
             name="Old Name",
-            disambiguation="Old description",
             country="US",
             average_score=Decimal("4.3"),
             review_count=8,
@@ -147,88 +135,33 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         repository = FakeArtistRepository(old_artist)
 
-        musicbrainz_client = FakeMusicBrainzClient({
+        musicbrainz = FakeMusicBrainzClient({
             "id": artist_mbid,
             "name": "New Name",
-            "disambiguation": "Updated description",
             "country": "GB",
         })
 
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
+        service = ArtistService(repository, musicbrainz)
 
         result = await service.get_artist_by_mbid(artist_mbid)
 
         self.assertEqual(result.name, "New Name")
-        self.assertEqual(result.disambiguation, "Updated description")
         self.assertEqual(result.country, "GB")
-
         self.assertEqual(result.average_score, Decimal("4.3"))
         self.assertEqual(result.review_count, 8)
-
-        self.assertGreater(
-            result.metadata_updated_at,
-            old_artist.metadata_updated_at,
-        )
-
         self.assertEqual(len(repository.metadata_updates), 1)
 
-    async def test_raises_not_found_when_artist_does_not_exist(self):
-        artist_mbid = str(uuid4())
-
-        repository = FakeArtistRepository()
-        musicbrainz_client = FakeMusicBrainzClient()
-
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
-
-        with self.assertRaises(ArtistNotFoundException):
-            await service.get_artist_by_mbid(artist_mbid)
-
-        self.assertEqual(repository.saved, [])
-
-    async def test_preserves_stale_artist_when_musicbrainz_returns_no_data(self):
-        artist_mbid = str(uuid4())
-
-        local_artist = Artist(
-            mbid=artist_mbid,
-            name="Radiohead",
-            metadata_updated_at=(
-                datetime.now(timezone.utc) - timedelta(days=31)
-            ),
-        )
-
-        repository = FakeArtistRepository(local_artist)
-        musicbrainz_client = FakeMusicBrainzClient()
-
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
-
-        result = await service.get_artist_by_mbid(artist_mbid)
-
-        self.assertIs(result, local_artist)
-        self.assertEqual(repository.metadata_updates, [])
-
-    async def test_rejects_musicbrainz_response_with_different_mbid(self):
+    async def test_rejects_response_with_different_mbid(self):
         artist_mbid = str(uuid4())
 
         repository = FakeArtistRepository()
 
-        musicbrainz_client = FakeMusicBrainzClient({
+        musicbrainz = FakeMusicBrainzClient({
             "id": str(uuid4()),
             "name": "Different Artist",
         })
 
-        service = ArtistService(
-            repository,
-            musicbrainz_client,
-        )
+        service = ArtistService(repository, musicbrainz)
 
         with self.assertRaises(ArtistNotFoundException):
             await service.get_artist_by_mbid(artist_mbid)

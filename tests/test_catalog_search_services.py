@@ -83,6 +83,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.album_service = AlbumService(
             self.album_repository,
             self.musicbrainz,
+            self.artist_service,
         )
 
     async def test_artist_search_merges_local_ratings(self):

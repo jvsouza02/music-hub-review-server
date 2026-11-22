@@ -96,6 +96,7 @@ class AlbumRepository(IAlbumRepository):
         self,
         album_id: UUID,
         *,
+        artist_id: UUID,
         title: str,
         release_date: str | None,
         total_tracks: int,
@@ -105,6 +106,7 @@ class AlbumRepository(IAlbumRepository):
             update(AlbumModel)
             .where(AlbumModel.id == album_id)
             .values(
+                artist_id=artist_id,
                 title=title,
                 release_date=release_date,
                 total_tracks=total_tracks,
