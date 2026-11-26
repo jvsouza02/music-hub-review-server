@@ -2,12 +2,12 @@ from functools import lru_cache
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
-    PROJECT_NAME: str = "MUSIC HUB REVIEW"
-    VERSION: str = "1.0.0"
-    DEBUG: bool = False
+    PROJECT_NAME: str
+    VERSION: str
+    DEBUG: bool
 
     DATABASE_URL: str
-    REDIS_URL: str = "redis://localhost:6379/0"
+    REDIS_URL: str
 
     SECRET_KEY: str
     ALGORITHM: str = "HS256"
