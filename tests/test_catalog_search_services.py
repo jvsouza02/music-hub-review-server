@@ -67,6 +67,14 @@ class FakeAlbumRepository:
         ]
 
 
+class FakeTrackRepository:
+    async def get_by_album(self, album_id):
+        return []
+
+    async def sync_album_tracks(self, album_id, tracks):
+        pass
+
+
 class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
 
     def setUp(self):
@@ -74,6 +82,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.artist_repository = FakeArtistRepository()
         self.album_repository = FakeAlbumRepository()
+        self.track_repository = FakeTrackRepository()
 
         self.artist_service = ArtistService(
             self.artist_repository,
@@ -81,10 +90,11 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.album_service = AlbumService(
-            self.album_repository,
-            self.musicbrainz,
-            self.artist_service,
-        )
+        self.album_repository,
+        self.musicbrainz,
+        self.artist_service,
+        self.track_repository,
+    )
 
     async def test_artist_search_merges_local_ratings(self):
         artist_mbid = str(uuid4())

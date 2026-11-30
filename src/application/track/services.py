@@ -183,8 +183,18 @@ class TrackService():
         return results
 
 
-    async def get_track_by_album(self, album_id: UUID) -> list[Track]:
-         return await self._track_repository.get_by_album(album_id)
+    async def get_track_by_album(self, album_id: UUID) -> list[dict[str, Any]]:
+        tracks = await self._track_repository.get_by_album_with_album_mbid(
+             album_id
+        )
+
+        return [
+            {
+                **track.model_dump(),
+                "album_mbid": album_mbid,
+            }
+            for track, album_mbid in tracks
+        ]
 
 
     async def get_all_tracks(

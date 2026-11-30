@@ -6,7 +6,6 @@ from .schema import (
 )
 from src.application.album.services import AlbumService
 from src.application.track.services import TrackService
-from src.domain.track.entity import Track
 from src.presentation.api.v1.track.schema import TrackResponse
 from src.presentation.api.v1.track.deps import get_track_service
 from src.domain.album.entity import Album
@@ -77,5 +76,5 @@ async def get_all_albums(
 async def get_tracks_by_album(
     track_service: Annotated[TrackService, Depends(get_track_service)],
     album_id: UUID
-) -> list[Track]:
+) -> list[dict]:
     return await track_service.get_track_by_album(album_id)

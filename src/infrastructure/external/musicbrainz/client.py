@@ -27,7 +27,7 @@ class MusicBrainzClient(IMusicBrainzClient):
             "Accept": "application/json",
         }
 
-        self._bucket = TokenBucket(capacity=50.0, refill_rate=1.0)
+        self._bucket = TokenBucket()
         self._breaker = CircuitBreaker(failure_threshold=5, recovery_timeout=60.0)
         self._fetcher = MusicBrainzFetcher(
             base_url=base_url,

@@ -26,7 +26,7 @@ class MusicBrainzFetcher:
     ):
         self.base_url = base_url.rstrip("/")
         self._client = httpx.AsyncClient(headers=headers, timeout=timeout)
-        self._bucket = token_bucket or TokenBucket(capacity=50.0, refill_rate=1.0)
+        self._bucket = token_bucket or TokenBucket()
 
     async def aclose(self) -> None:
         await self._client.aclose()

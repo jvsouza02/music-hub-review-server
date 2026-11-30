@@ -4,6 +4,8 @@ from uuid import UUID
 from src.application.artist.services import ArtistService
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.album.entity import Album
+from src.domain.track.entity import Track
+from src.domain.track.repository import ITrackRepository
 from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
@@ -18,10 +20,12 @@ class AlbumService:
         album_repository: IAlbumRepository,
         musicbrainz_client: IMusicBrainzClient,
         artist_service: ArtistService,
+        track_repository: ITrackRepository
     ):
         self._album_repository = album_repository
         self._musicbrainz_client = musicbrainz_client
         self._artist_service = artist_service
+        self._track_repository = track_repository
 
     async def get_album_by_id(self, album_id: UUID) -> Album:
         album = await self._album_repository.get_by_id(album_id)
@@ -30,6 +34,7 @@ class AlbumService:
             raise AlbumNotFoundException()
 
         return album
+    
 
     async def get_album_by_mbid(
         self,
@@ -38,11 +43,16 @@ class AlbumService:
         album = await self._album_repository.get_by_mbid(album_mbid)
 
         if album is not None and not album.is_stale():
-            return await self._build_album_details(album)
-        
+            local_tracks = await self._track_repository.get_by_album(
+                album.id
+            )
+
+            if local_tracks or album.total_tracks == 0:
+                return await self._build_album_details(album)
+
         release_data = await self._musicbrainz_client.get_release(
             album_mbid,
-            inc="artist-credits media",
+            inc="artist-credits media recordings",
         )
 
         if (
@@ -86,9 +96,9 @@ class AlbumService:
         if not isinstance(release_date, str):
             release_date = None
 
-        total_tracks = self._extract_total_tracks(
-            release_data.get("media") or []
-        )
+        media = release_data.get("media") or []
+
+        total_tracks = self._extract_total_tracks(media)
 
         if album is None:
             new_album = Album(
@@ -101,6 +111,16 @@ class AlbumService:
 
             saved_album = await self._album_repository.save(new_album)
 
+            tracks = self._extract_tracks(
+                media,
+                saved_album.id,
+            )
+
+            await self._track_repository.sync_album_tracks(
+                saved_album.id,
+                tracks,
+            )
+
             return self._serialize_album_details(
                 saved_album,
                 artist,
@@ -111,6 +131,16 @@ class AlbumService:
             title=release_data["title"],
             release_date=release_date,
             total_tracks=total_tracks,
+        )
+
+        tracks = self._extract_tracks(
+            media,
+            album.id,
+        )
+
+        await self._track_repository.sync_album_tracks(
+            album.id,
+            tracks,
         )
 
         updated_album = await self._album_repository.update_metadata(
@@ -127,6 +157,88 @@ class AlbumService:
             artist,
         )
 
+
+    @staticmethod
+    def _extract_tracks(
+        media: list,
+        album_id: UUID,
+    ) -> list[Track]:
+        extracted_tracks = []
+        seen_mbids = set()
+        position = 0
+
+        for medium in media:
+            if not isinstance(medium, dict):
+                continue
+
+            medium_tracks = (
+                medium.get("tracks")
+                or medium.get("track-list")
+                or []
+            )
+
+            if not isinstance(medium_tracks, list):
+                continue
+
+            for release_track in medium_tracks:
+                if not isinstance(release_track, dict):
+                    continue
+
+                position += 1
+
+                recording = release_track.get("recording") or {}
+
+                if not isinstance(recording, dict):
+                    continue
+
+                raw_mbid = recording.get("id")
+
+                if not isinstance(raw_mbid, str):
+                    continue
+
+                try:
+                    recording_mbid = str(UUID(raw_mbid))
+                except ValueError:
+                    continue
+
+                if recording_mbid in seen_mbids:
+                    continue
+
+                title = (
+                    recording.get("title")
+                    or release_track.get("title")
+                )
+
+                if not isinstance(title, str) or not title.strip():
+                    continue
+
+                duration_ms = recording.get("length")
+
+                if duration_ms is None:
+                    duration_ms = release_track.get("length")
+
+                if (
+                    isinstance(duration_ms, bool)
+                    or not isinstance(duration_ms, int)
+                    or duration_ms < 0
+                ):
+                    duration_ms = None
+
+                extracted_tracks.append(
+                    Track(
+                        mbid=recording_mbid,
+                        album_id=album_id,
+                        title=title.strip(),
+                        position=position,
+                        duration_ms=duration_ms,
+                    )
+                )
+
+                seen_mbids.add(recording_mbid)
+
+        return extracted_tracks
+    
+
     async def _build_album_details(
         self,
         album: Album,
@@ -136,6 +248,7 @@ class AlbumService:
         )
 
         return self._serialize_album_details(album, artist)
+    
 
     @staticmethod
     def _serialize_album_details(
@@ -177,6 +290,7 @@ class AlbumService:
         artist_name = "".join(artist_name_parts).strip() or None
 
         return artist_name, artist_mbid
+    
 
     @staticmethod
     def _extract_total_tracks(media: list) -> int:
@@ -206,6 +320,7 @@ class AlbumService:
                 total_tracks += len(tracks)
 
         return total_tracks
+    
 
     async def search_albums(self, query: str) -> list[dict]:
         normalized_query = query.strip()
@@ -273,6 +388,7 @@ class AlbumService:
             })
 
         return results
+    
 
     async def get_albums_by_artist(
         self,

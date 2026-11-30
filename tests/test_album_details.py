@@ -12,6 +12,7 @@ from src.domain.album.exceptions import (
 )
 from src.domain.artist.entity import Artist
 from src.domain.artist.exceptions import ArtistNotFoundException
+from src.domain.track.entity import Track
 
 
 class FakeAlbumRepository:
@@ -85,6 +86,45 @@ class FakeMusicBrainzClient:
         return self.release_data
 
 
+class FakeTrackRepository:
+
+    def __init__(self):
+        self.tracks_by_album = {}
+        self.sync_calls = []
+
+    async def get_by_album(self, album_id):
+        return self.tracks_by_album.get(album_id, [])
+
+    async def sync_album_tracks(self, album_id, tracks):
+        self.sync_calls.append((album_id, list(tracks)))
+
+        current_tracks = {
+            track.mbid: track
+            for track in self.tracks_by_album.get(album_id, [])
+        }
+
+        for track in tracks:
+            existing = current_tracks.get(track.mbid)
+
+            if existing is None:
+                current_tracks[track.mbid] = track
+                continue
+
+            current_tracks[track.mbid] = existing.model_copy(
+                update={
+                    "title": track.title,
+                    "position": track.position,
+                    "duration_ms": track.duration_ms,
+                    "metadata_updated_at": track.metadata_updated_at,
+                }
+            )
+
+        self.tracks_by_album[album_id] = sorted(
+            current_tracks.values(),
+            key=lambda track: track.position,
+        )
+
+
 class FakeArtistService:
 
     def __init__(self, artist=None):
@@ -118,6 +158,12 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.album_mbid = str(uuid4())
         self.artist_mbid = str(uuid4())
 
+        self.track_mbids = [
+            str(uuid4()),
+            str(uuid4()),
+            str(uuid4()),
+        ]
+
         self.artist = Artist(
             mbid=self.artist_mbid,
             name="Linkin Park",
@@ -138,19 +184,55 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
                 }
             ],
             "media": [
-                {"track-count": 10},
-                {"track-count": 3},
+                {
+                    "track-count": 10,
+                    "tracks": [
+                        {
+                            "title": "Foreword",
+                            "length": 13000,
+                            "recording": {
+                                "id": self.track_mbids[0],
+                                "title": "Foreword",
+                                "length": 13000,
+                            },
+                        },
+                        {
+                            "title": "Don't Stay",
+                            "length": 187000,
+                            "recording": {
+                                "id": self.track_mbids[1],
+                                "title": "Don't Stay",
+                                "length": 187000,
+                            },
+                        },
+                    ],
+                },
+                {
+                    "track-count": 3,
+                    "tracks": [
+                        {
+                            "title": "Somewhere I Belong",
+                            "recording": {
+                                "id": self.track_mbids[2],
+                                "title": "Somewhere I Belong",
+                                "length": 213000,
+                            },
+                        },
+                    ],
+                },
             ],
         }
 
         self.album_repository = FakeAlbumRepository()
         self.musicbrainz = FakeMusicBrainzClient(self.release_data)
         self.artist_service = FakeArtistService(self.artist)
+        self.track_repository = FakeTrackRepository()
 
         self.service = AlbumService(
             self.album_repository,
             self.musicbrainz,
             self.artist_service,
+            self.track_repository,
         )
 
     async def test_fetches_and_persists_album_not_in_database(self):
@@ -171,9 +253,46 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(self.album_repository.saved), 1)
 
+        self.assertEqual(len(self.track_repository.sync_calls), 1)
+
+        synced_album_id, synced_tracks = (
+            self.track_repository.sync_calls[0]
+        )
+
+        self.assertEqual(
+            synced_album_id,
+            self.album_repository.album.id,
+        )
+
+        self.assertEqual(len(synced_tracks), 3)
+
+        self.assertEqual(
+            [track.mbid for track in synced_tracks],
+            self.track_mbids,
+        )
+
+        self.assertEqual(
+            [track.position for track in synced_tracks],
+            [1, 2, 3],
+        )
+
+        self.assertEqual(
+            [track.title for track in synced_tracks],
+            [
+                "Foreword",
+                "Don't Stay",
+                "Somewhere I Belong",
+            ],
+        )
+
+        self.assertEqual(
+            [track.duration_ms for track in synced_tracks],
+            [13000, 187000, 213000],
+        )
+
         self.assertEqual(
             self.musicbrainz.calls[0]["inc"],
-            "artist-credits media",
+            "artist-credits media recordings",
         )
 
     async def test_returns_fresh_local_album_without_release_request(self):
@@ -190,6 +309,16 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         self.album_repository.album = local_album
 
+        self.track_repository.tracks_by_album[local_album.id] = [
+            Track(
+                mbid=self.track_mbids[0],
+                album_id=local_album.id,
+                title="Foreword",
+                position=1,
+                duration_ms=13000,
+            )
+        ]
+
         result = await self.service.get_album_by_mbid(
             self.album_mbid
         )
@@ -201,6 +330,8 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(self.musicbrainz.calls, [])
         self.assertEqual(self.artist_service.by_id_calls, [self.artist.id])
+
+        self.assertEqual(self.track_repository.sync_calls, [])
 
     async def test_refreshes_stale_album_preserving_aggregation(self):
         old_album = Album(
@@ -239,6 +370,8 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         update_data = self.album_repository.metadata_updates[0]
 
         self.assertEqual(update_data["artist_id"], self.artist.id)
+
+        self.assertEqual(len(self.track_repository.sync_calls), 1)
 
     async def test_raises_not_found_when_release_does_not_exist(self):
         self.musicbrainz.release_data = None
@@ -289,6 +422,39 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             self.album_repository.metadata_updates,
             [],
         )
+
+
+    async def test_syncs_tracks_for_fresh_album_without_local_tracks(self):
+        local_album = Album(
+            mbid=self.album_mbid,
+            artist_id=self.artist.id,
+            title="Meteora",
+            release_date="2003-03-25",
+            total_tracks=13,
+            metadata_updated_at=datetime.now(timezone.utc),
+        )
+
+        self.album_repository.album = local_album
+
+        result = await self.service.get_album_by_mbid(
+            self.album_mbid
+        )
+
+        self.assertEqual(result["title"], "Meteora")
+
+        self.assertEqual(
+            len(self.musicbrainz.calls),
+            1,
+        )
+
+        self.assertEqual(
+            len(self.track_repository.sync_calls),
+            1,
+        )
+
+        synced_tracks = self.track_repository.sync_calls[0][1]
+
+        self.assertEqual(len(synced_tracks), 3)
 
 
 if __name__ == "__main__":

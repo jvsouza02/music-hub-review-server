@@ -10,6 +10,10 @@ class FakeTrackRepository:
         self.track_by_id = None
         self.tracks_by_mbid = {}
         self.all_tracks = []
+        self.tracks_by_album = {}
+
+    async def get_by_album_with_album_mbid(self, album_id):
+        return self.tracks_by_album.get(album_id, [])
 
     async def get_by_id_with_album_mbid(self, track_id):
         if self.track_by_id is None:
@@ -175,3 +179,18 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         result = await self.service.get_track_by_mbid(track.mbid)
 
         self.assertEqual(result["album_mbid"], local_album_mbid)
+
+    async def test_get_tracks_by_album_includes_album_mbid(self):
+        track = make_track()
+        album_mbid = str(uuid4())
+
+        self.repository.tracks_by_album[track.album_id] = [
+            (track, album_mbid)
+        ]
+
+        result = await self.service.get_track_by_album(track.album_id)
+
+        self.assertEqual(len(result), 1)
+        self.assertEqual(result[0]["mbid"], track.mbid)
+        self.assertEqual(result[0]["album_mbid"], album_mbid)
+        self.assertEqual(result[0]["title"], track.title)

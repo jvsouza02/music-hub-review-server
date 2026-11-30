@@ -6,7 +6,7 @@ logger = logging.getLogger(__name__)
 
 
 class TokenBucket:
-    def __init__(self, capacity: float = 50.0, refill_rate: float = 1.0):
+    def __init__(self, capacity: float = 1.0, refill_rate: float = 0.9):
         self.capacity = capacity
         self.tokens = float(capacity)
         self.refill_rate = refill_rate

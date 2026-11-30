@@ -30,6 +30,21 @@ class ITrackRepository(ABC):
         ...
 
     @abstractmethod
+    async def get_by_album_with_album_mbid(
+        self,
+        album_id: UUID,
+    ) -> list[tuple[Track, str]]:
+        ...
+
+    @abstractmethod
+    async def sync_album_tracks(
+        self,
+        album_id: UUID,
+        tracks: list[Track],
+    ) -> None:
+        ...
+
+    @abstractmethod
     async def get_all(self, limit: int, offset: int) -> list[Track]:
         ...
 
