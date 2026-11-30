@@ -22,8 +22,16 @@ class MusicBrainzClient(IMusicBrainzClient):
         timeout: float = 15.0,
     ):
         self.base_url = base_url.rstrip("/")
+        user_agent_name = "".join(
+            word.capitalize()
+            for word in app_name.split()
+        )
+
         self.headers = {
-            "User-Agent": f"{app_name}/{app_version} ( {contact_email} )",
+            "User-Agent": (
+                f"{user_agent_name}/{app_version} "
+                f"({contact_email.strip()})"
+            ),
             "Accept": "application/json",
         }
 
