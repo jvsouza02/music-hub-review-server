@@ -28,10 +28,21 @@ _fallback_retry_wait = wait_exponential_jitter(
 
 
 def _should_retry(exc: BaseException) -> bool:
-    if isinstance(exc, (httpx.TimeoutException, httpx.ConnectError)):
+    if isinstance(
+        exc,
+        (httpx.TimeoutException, httpx.NetworkError),
+    ):
         return True
+
     if isinstance(exc, httpx.HTTPStatusError):
-        return exc.response.status_code in {502, 503, 504}
+        status_code = exc.response.status_code
+
+        return status_code == 429 or status_code in {
+            502,
+            503,
+            504,
+        }
+
     return False
 
 

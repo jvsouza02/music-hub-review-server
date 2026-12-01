@@ -10,3 +10,14 @@ class InvalidScoreException(GlobalException):
             message=message,
             status_code=HTTPStatus.BAD_REQUEST
         )
+
+
+class MusicCatalogUnavailableException(GlobalException):
+    def __init__(self):
+        super().__init__(
+            message=(
+                "Music catalog is unavailable"
+                "Try again later."
+            ),
+            status_code=HTTPStatus.SERVICE_UNAVAILABLE,
+        )

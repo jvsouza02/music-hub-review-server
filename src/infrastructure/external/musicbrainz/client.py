@@ -1,16 +1,23 @@
 import asyncio
 import logging
 import json
+import httpx
+
+from src.domain.music.exceptions import MusicCatalogUnavailableException
 
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.infrastructure.cache.redis_client import RedisClient
 
-from .circuit_breaker import CircuitBreaker
+from .circuit_breaker import CircuitBreaker, CircuitOpenError
 from .http_fetcher import MusicBrainzFetcher
 from .token_bucket import TokenBucket
 
+
 logger = logging.getLogger(__name__)
 
+def _consume_future_exception(future: asyncio.Future) -> None:
+    if not future.cancelled():
+        future.exception()
 
 class MusicBrainzClient(IMusicBrainzClient):
     def __init__(
@@ -61,14 +68,40 @@ class MusicBrainzClient(IMusicBrainzClient):
     async def __aexit__(self, *exc):
         await self.aclose()
 
+    @staticmethod
+    def _translate_external_error(exc: Exception) -> Exception:
+        if isinstance(
+            exc,
+            (
+                CircuitOpenError,
+                httpx.TimeoutException,
+                httpx.NetworkError,
+            ),
+        ):
+            return MusicCatalogUnavailableException()
+
+        if isinstance(exc, httpx.HTTPStatusError):
+            status_code = exc.response.status_code
+
+            if status_code == 429 or 500 <= status_code <= 599:
+                return MusicCatalogUnavailableException()
+
+        return exc
+
     def _cache_key(self, endpoint: str, params: dict | None) -> str:
         params_str = str(sorted(params.items())) if params else ""
         return f"{endpoint}:{params_str}"
 
-    async def _get(self, endpoint: str, params: dict | None, ttl_seconds: int = 86400):
+    async def _get(
+        self,
+        endpoint: str,
+        params: dict | None,
+        ttl_seconds: int = 86400,
+    ):
         cache_key = f"mbz:{self._cache_key(endpoint, params)}"
 
         cached_data = await self._redis.get(cache_key)
+
         if cached_data:
             logger.debug(f"Cache HIT para {cache_key}")
             return json.loads(cached_data)
@@ -76,28 +109,59 @@ class MusicBrainzClient(IMusicBrainzClient):
         logger.debug(f"Cache MISS para {cache_key}")
 
         async with self._inflight_lock:
-            if cache_key in self._inflight:
-                future = self._inflight[cache_key]
-                return await future
+            future = self._inflight.get(cache_key)
 
-            future = asyncio.get_event_loop().create_future()
-            self._inflight[cache_key] = future
+            if future is None:
+                future = asyncio.get_running_loop().create_future()
+                future.add_done_callback(_consume_future_exception)
+
+                self._inflight[cache_key] = future
+                is_owner = True
+            else:
+                is_owner = False
+
+        if not is_owner:
+            return await asyncio.shield(future)
 
         try:
-            data = await self._breaker.call(self._fetcher.fetch, endpoint, params)
-            
+            data = await self._breaker.call(
+                self._fetcher.fetch,
+                endpoint,
+                params,
+            )
+
             if data:
-                await self._redis.setex(cache_key, ttl_seconds, json.dumps(data))
+                await self._redis.setex(
+                    cache_key,
+                    ttl_seconds,
+                    json.dumps(data),
+                )
 
             future.set_result(data)
+
             return data
 
-        except Exception as exc:
-            future.set_exception(exc)
+        except asyncio.CancelledError:
+            if not future.done():
+                future.cancel()
+
             raise
+
+        except Exception as exc:
+            translated_exc = self._translate_external_error(exc)
+
+            if not future.done():
+                future.set_exception(translated_exc)
+
+            if translated_exc is not exc:
+                raise translated_exc from exc
+
+            raise
+
         finally:
             async with self._inflight_lock:
-                self._inflight.pop(cache_key, None)
+                if self._inflight.get(cache_key) is future:
+                    self._inflight.pop(cache_key, None)
 
     async def search(self, query: str, entity_type: str, limit: int = 25, offset: int = 0) -> list[dict]:
         from .constants import SEARCH_RESULT_KEYS
