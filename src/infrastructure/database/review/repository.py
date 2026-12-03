@@ -88,7 +88,10 @@ class ReviewRepository(IReviewRepository):
 
         statement = (
             update(ReviewModel)
-            .where(ReviewModel.id == review_id)
+            .where(
+                ReviewModel.id == review_id,
+                ReviewModel.is_active.is_(True),
+            )
             .values(**update_data)
             .returning(ReviewModel)
         )
@@ -107,7 +110,10 @@ class ReviewRepository(IReviewRepository):
     async def delete(self, review_id: UUID) -> bool:
         statement = (
             update(ReviewModel)
-            .where(ReviewModel.review_id == review_id)
+            .where(
+                ReviewModel.id == review_id,
+                ReviewModel.is_active.is_(True)
+            )
             .values(is_active=False)
         )
 

@@ -2,7 +2,15 @@ from src.infrastructure.database.base import Base
 from src.infrastructure.database.user.model import UserModel
 from src.infrastructure.database.track.model import TrackModel
 from sqlalchemy.orm import Mapped, mapped_column, relationship
-from sqlalchemy import UniqueConstraint, ForeignKey, Numeric, Text, DateTime, func
+from sqlalchemy import (
+    Index,
+    ForeignKey,
+    Numeric,
+    Text,
+    DateTime,
+    func,
+    text,
+)
 from decimal import Decimal
 from uuid import UUID
 from datetime import datetime
@@ -10,7 +18,13 @@ from datetime import datetime
 class ReviewModel(Base):
     __tablename__ = "reviews"
     __table_args__ = (
-        UniqueConstraint("user_id", "track_id", name="uq_review_user_track"),
+        Index(
+            "uq_review_user_track_active",
+            "user_id",
+            "track_id",
+            unique=True,
+            postgresql_where=text("is_active IS TRUE"),
+        ),
     )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)

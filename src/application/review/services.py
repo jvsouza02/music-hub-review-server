@@ -147,19 +147,29 @@ class ReviewService:
 
         updated_review = await self._review_repository.update(review_id, update_data)
 
-        return updated_review, old_score_float
-
-    async def delete_review(self, review_id: UUID, current_user_id: UUID) -> tuple[Review, float]:
-        review = await self._review_repository.get_by_id(review_id)
-
-        if review is None:
+        if updated_review is None:
             raise ReviewNotFoundException()
 
-        if review.user_id != current_user_id:
-            raise NotAuthorizedUser()
+        return updated_review, old_score_float
 
-        old_score_float = float(review.score.value)
+async def delete_review(
+    self,
+    review_id: UUID,
+    current_user_id: UUID,
+) -> tuple[Review, float]:
+    review = await self._review_repository.get_by_id(review_id)
 
-        await self._review_repository.delete(review_id)
+    if review is None:
+        raise ReviewNotFoundException()
 
-        return review, old_score_float
+    if review.user_id != current_user_id:
+        raise NotAuthorizedUser()
+
+    old_score_float = float(review.score.value)
+
+    deleted = await self._review_repository.delete(review_id)
+
+    if not deleted:
+        raise ReviewNotFoundException()
+
+    return review, old_score_float
