@@ -12,8 +12,9 @@ class FakeMusicBrainzClient:
     def __init__(self):
         self.results = {
             "artist": [],
-            "release": [],
+            "release-group": [],
         }
+
         self.calls = []
 
     async def search(
@@ -71,18 +72,30 @@ class FakeTrackRepository:
     async def get_by_album(self, album_id):
         return []
 
-    async def sync_album_tracks(self, album_id, tracks):
+    async def save_many(self, tracks):
+        return list(tracks)
+
+
+class FakeAlbumTrackRepository:
+    async def get_by_album(self, album_id):
+        return []
+
+    async def get_by_track(self, track_id):
+        return []
+
+    async def replace_for_album(self, album_id, associations):
         pass
 
 
 class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
-
     def setUp(self):
         self.musicbrainz = FakeMusicBrainzClient()
 
         self.artist_repository = FakeArtistRepository()
         self.album_repository = FakeAlbumRepository()
+
         self.track_repository = FakeTrackRepository()
+        self.album_track_repository = FakeAlbumTrackRepository()
 
         self.artist_service = ArtistService(
             self.artist_repository,
@@ -90,11 +103,12 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.album_service = AlbumService(
-        self.album_repository,
-        self.musicbrainz,
-        self.artist_service,
-        self.track_repository,
-    )
+            album_repository=self.album_repository,
+            musicbrainz_client=self.musicbrainz,
+            artist_service=self.artist_service,
+            track_repository=self.track_repository,
+            album_track_repository=self.album_track_repository,
+        )
 
     async def test_artist_search_merges_local_ratings(self):
         artist_mbid = str(uuid4())
@@ -116,7 +130,9 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        results = await self.artist_service.search_artists(" Radiohead ")
+        results = await self.artist_service.search_artists(
+            " Radiohead "
+        )
 
         self.assertEqual(len(results), 1)
 
@@ -154,14 +170,14 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results[0]["review_count"], 0)
 
     async def test_album_search_merges_local_ratings_and_artist_credit(self):
-        album_mbid = str(uuid4())
+        release_group_mbid = str(uuid4())
         artist_mbid = str(uuid4())
 
-        self.musicbrainz.results["release"] = [
+        self.musicbrainz.results["release-group"] = [
             {
-                "id": album_mbid,
+                "id": release_group_mbid,
                 "title": "Meteora",
-                "date": "2003-03-25",
+                "first-release-date": "2003-03-25",
                 "track-count": 13,
                 "artist-credit": [
                     {
@@ -177,7 +193,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.album_repository.albums = [
             SimpleNamespace(
-                mbid=album_mbid,
+                mbid=release_group_mbid,
                 average_score=Decimal("4.7"),
                 review_count=20,
             )
@@ -187,10 +203,15 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(len(results), 1)
 
-        self.assertEqual(results[0]["mbid"], album_mbid)
+        self.assertEqual(
+            results[0]["mbid"],
+            release_group_mbid,
+        )
+
         self.assertEqual(results[0]["title"], "Meteora")
         self.assertEqual(results[0]["artist_name"], "Linkin Park")
         self.assertEqual(results[0]["artist_mbid"], artist_mbid)
+        self.assertEqual(results[0]["release_date"], "2003-03-25")
         self.assertEqual(results[0]["total_tracks"], 13)
 
         self.assertEqual(results[0]["average_score"], 4.7)
@@ -198,16 +219,22 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(
             self.musicbrainz.calls[0]["entity_type"],
-            "release",
+            "release-group",
+        )
+
+        self.assertEqual(
+            self.album_repository.received_mbids,
+            [release_group_mbid],
         )
 
     async def test_album_without_local_record_has_no_rating(self):
-        album_mbid = str(uuid4())
+        release_group_mbid = str(uuid4())
 
-        self.musicbrainz.results["release"] = [
+        self.musicbrainz.results["release-group"] = [
             {
-                "id": album_mbid,
+                "id": release_group_mbid,
                 "title": "External Album",
+                "first-release-date": "2020",
             }
         ]
 
@@ -216,9 +243,18 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         )
 
         self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["mbid"], release_group_mbid)
+        self.assertEqual(results[0]["title"], "External Album")
         self.assertIsNone(results[0]["average_score"])
         self.assertEqual(results[0]["review_count"], 0)
         self.assertIsNone(results[0]["artist_mbid"])
+        self.assertIsNone(results[0]["artist_name"])
+        self.assertIsNone(results[0]["total_tracks"])
+
+        self.assertEqual(
+            self.musicbrainz.calls[0]["entity_type"],
+            "release-group",
+        )
 
     async def test_blank_queries_do_not_call_musicbrainz(self):
         artist_results = await self.artist_service.search_artists("   ")

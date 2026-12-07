@@ -1,12 +1,15 @@
-from src.domain.review.repository import IReviewRepository
+from typing import Any
+from uuid import UUID
+
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy.exc import DBAPIError
+
 from src.domain.review.entity import Review
+from src.domain.review.repository import IReviewRepository
+from src.infrastructure.database.album_track.model import AlbumTrackModel
 from src.infrastructure.database.review.mapper import ReviewMapper
 from src.infrastructure.database.review.model import ReviewModel
-from uuid import UUID
-from sqlalchemy import select, update
-from typing import Any
+
 
 class ReviewRepository(IReviewRepository):
     def __init__(self, session: AsyncSession):
@@ -15,62 +18,15 @@ class ReviewRepository(IReviewRepository):
     async def save(self, review: Review) -> Review:
         review_model = ReviewMapper.to_model(review)
 
-        try:
-            self._session.add(review_model)
-            await self._session.commit()
-        except DBAPIError as error:
-            await self._session.rollback()
-            raise error
+        self._session.add(review_model)
+        await self._session.flush()
 
         return ReviewMapper.to_entity(review_model)
-
 
     async def get_by_id(self, review_id: UUID) -> Review | None:
         statement = select(ReviewModel).where(
-        ReviewModel.id == review_id,
-        ReviewModel.is_active.is_(True)
-    )
-
-        result = await self._session.execute(statement)
-        review_model = result.scalar_one_or_none()
-
-        if review_model is None:
-            return None
-
-        return ReviewMapper.to_entity(review_model)
-
-
-    async def get_by_user(self, user_id: UUID, limit: int, offset: int) -> list[Review]:
-        statement = select(ReviewModel).where(
-            ReviewModel.user_id == user_id,
-            ReviewModel.is_active.is_(True)
-        ).order_by(
-            ReviewModel.created_at.desc()
-        ).limit(limit).offset(offset)
-        
-        result = await self._session.execute(statement)
-
-        return [ReviewMapper.to_entity(review) for review in result.scalars().all()]
-
-
-    async def get_by_track(self, track_id: UUID, limit: int, offset: int) -> list[Review]:
-        statement = select(ReviewModel).where(
-            ReviewModel.track_id == track_id,
-            ReviewModel.is_active.is_(True)
-        ).order_by(
-            ReviewModel.created_at.desc()
-        ).limit(limit).offset(offset)
-
-        result = await self._session.execute(statement)
-
-        return [ReviewMapper.to_entity(review) for review in result.scalars().all()]
-
-
-    async def get_by_user_and_track(self, user_id: UUID, track_id: UUID) -> Review | None:
-        statement = select(ReviewModel).where(
-            ReviewModel.user_id == user_id,
-            ReviewModel.track_id == track_id,
-            ReviewModel.is_active.is_(True)
+            ReviewModel.id == review_id,
+            ReviewModel.is_active.is_(True),
         )
 
         result = await self._session.execute(statement)
@@ -81,8 +37,110 @@ class ReviewRepository(IReviewRepository):
 
         return ReviewMapper.to_entity(review_model)
 
+    async def get_by_user(
+        self,
+        user_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[Review]:
+        statement = (
+            select(ReviewModel)
+            .where(
+                ReviewModel.user_id == user_id,
+                ReviewModel.is_active.is_(True),
+            )
+            .order_by(ReviewModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
 
-    async def update(self, review_id: UUID, update_data: dict[str, Any]) -> Review | None:
+        result = await self._session.execute(statement)
+
+        return [
+            ReviewMapper.to_entity(review)
+            for review in result.scalars().all()
+        ]
+
+    async def get_by_track(
+        self,
+        track_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[Review]:
+        statement = (
+            select(ReviewModel)
+            .where(
+                ReviewModel.track_id == track_id,
+                ReviewModel.is_active.is_(True),
+            )
+            .order_by(ReviewModel.created_at.desc())
+            .limit(limit)
+            .offset(offset)
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            ReviewMapper.to_entity(review)
+            for review in result.scalars().all()
+        ]
+
+    async def get_by_album(
+        self,
+        album_id: UUID,
+        limit: int,
+        offset: int,
+    ) -> list[Review]:
+        album_track_ids = (
+            select(AlbumTrackModel.track_id)
+            .where(AlbumTrackModel.album_id == album_id)
+        )
+
+        statement = (
+            select(ReviewModel)
+            .where(
+                ReviewModel.track_id.in_(album_track_ids),
+                ReviewModel.is_active.is_(True),
+            )
+            .order_by(
+                ReviewModel.created_at.desc(),
+                ReviewModel.id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            ReviewMapper.to_entity(review)
+            for review in result.scalars().all()
+        ]
+
+    async def get_by_user_and_track(
+        self,
+        user_id: UUID,
+        track_id: UUID,
+    ) -> Review | None:
+        statement = select(ReviewModel).where(
+            ReviewModel.user_id == user_id,
+            ReviewModel.track_id == track_id,
+            ReviewModel.is_active.is_(True),
+        )
+
+        result = await self._session.execute(statement)
+        review_model = result.scalar_one_or_none()
+
+        if review_model is None:
+            return None
+
+        return ReviewMapper.to_entity(review_model)
+
+    async def update(
+        self,
+        review_id: UUID,
+        update_data: dict[str, Any],
+    ) -> Review | None:
         if not update_data:
             return None
 
@@ -97,8 +155,6 @@ class ReviewRepository(IReviewRepository):
         )
 
         result = await self._session.execute(statement)
-        await self._session.commit()
-
         updated_model = result.scalar_one_or_none()
 
         if updated_model is None:
@@ -106,19 +162,16 @@ class ReviewRepository(IReviewRepository):
 
         return ReviewMapper.to_entity(updated_model)
 
-
     async def delete(self, review_id: UUID) -> bool:
         statement = (
             update(ReviewModel)
             .where(
                 ReviewModel.id == review_id,
-                ReviewModel.is_active.is_(True)
+                ReviewModel.is_active.is_(True),
             )
             .values(is_active=False)
         )
 
         result = await self._session.execute(statement)
-        await self._session.commit()
 
         return result.rowcount > 0
-        

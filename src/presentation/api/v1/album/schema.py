@@ -6,6 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field
 class AlbumResponse(BaseModel):
     id: UUID
     mbid: str
+    release_mbid: str | None = None
     artist_id: UUID
     title: str
     release_date: str | None = None
@@ -21,6 +22,10 @@ class AlbumDetailsResponse(AlbumResponse):
     artist_name: str
 
 
+class AlbumReleaseGroupDetailsResponse(AlbumDetailsResponse):
+    release_group_mbid: UUID
+
+
 class AlbumSearchResult(BaseModel):
     mbid: UUID
     title: str
@@ -30,6 +35,14 @@ class AlbumSearchResult(BaseModel):
     total_tracks: int | None = None
     average_score: float | None = None
     review_count: int = 0
+
+
+class AlbumDiscographyItem(BaseModel):
+    release_group_mbid: UUID
+    title: str
+    first_release_date: str | None = None
+    primary_type: str
+    secondary_types: list[str] = Field(default_factory=list)
 
 
 class AlbumFiltersParams(BaseModel):

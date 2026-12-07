@@ -1,13 +1,14 @@
-from src.domain.artist.repository import IArtistRepository
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select, update, delete
-from src.infrastructure.database.artist.mapper import ArtistMapper
-from src.infrastructure.database.artist.model import ArtistModel
-from src.domain.artist.entity import Artist
-from sqlalchemy.exc import DBAPIError
-from uuid import UUID
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import delete, select, update
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.domain.artist.entity import Artist
+from src.domain.artist.repository import IArtistRepository
+from src.infrastructure.database.artist.mapper import ArtistMapper
+from src.infrastructure.database.artist.model import ArtistModel
 
 
 class ArtistRepository(IArtistRepository):
@@ -20,15 +21,16 @@ class ArtistRepository(IArtistRepository):
         try:
             self._session.add(artist_model)
             await self._session.commit()
-        except DBAPIError as error:
+        except Exception:
             await self._session.rollback()
-            raise error
+            raise
 
         return ArtistMapper.to_entity(artist_model)
-
 
     async def get_by_id(self, artist_id: UUID) -> Artist | None:
-        statement = select(ArtistModel).where(ArtistModel.id == artist_id)
+        statement = select(ArtistModel).where(
+            ArtistModel.id == artist_id
+        )
 
         result = await self._session.execute(statement)
         artist_model = result.scalar_one_or_none()
@@ -37,10 +39,11 @@ class ArtistRepository(IArtistRepository):
             return None
 
         return ArtistMapper.to_entity(artist_model)
-
 
     async def get_by_mbid(self, artist_mbid: str) -> Artist | None:
-        statement = select(ArtistModel).where(ArtistModel.mbid == artist_mbid)
+        statement = select(ArtistModel).where(
+            ArtistModel.mbid == artist_mbid
+        )
 
         result = await self._session.execute(statement)
         artist_model = result.scalar_one_or_none()
@@ -50,36 +53,46 @@ class ArtistRepository(IArtistRepository):
 
         return ArtistMapper.to_entity(artist_model)
 
-
-    async def get_by_mbids(self, artist_mbids: list[str]) -> list[Artist]:
+    async def get_by_mbids(
+        self,
+        artist_mbids: list[str],
+    ) -> list[Artist]:
         if not artist_mbids:
             return []
 
-        statement = (
-            select(ArtistModel)
-            .where(ArtistModel.mbid.in_(artist_mbids))
+        statement = select(ArtistModel).where(
+            ArtistModel.mbid.in_(artist_mbids)
         )
 
         result = await self._session.execute(statement)
 
         return [
-            ArtistMapper.to_entity(artist)
-            for artist in result.scalars().all()
+            ArtistMapper.to_entity(artist_model)
+            for artist_model in result.scalars().all()
         ]
-    
 
-    async def get_all(self, limit: int = 20, offset: int = 0) -> list[Artist]:
+    async def get_all(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[Artist]:
         statement = (
             select(ArtistModel)
-            .order_by(ArtistModel.average_score.desc())
+            .order_by(
+                ArtistModel.average_score.desc().nulls_last(),
+                ArtistModel.review_count.desc(),
+                ArtistModel.name.asc(),
+            )
             .limit(limit)
             .offset(offset)
         )
 
         result = await self._session.execute(statement)
 
-        return [ArtistMapper.to_entity(artist) for artist in result.scalars().all()]
-    
+        return [
+            ArtistMapper.to_entity(artist_model)
+            for artist_model in result.scalars().all()
+        ]
 
     async def update_metadata(
         self,
@@ -97,21 +110,23 @@ class ArtistRepository(IArtistRepository):
                 name=name,
                 disambiguation=disambiguation,
                 country=country,
-                metadata_updated_at=metadata_updated_at
+                metadata_updated_at=metadata_updated_at,
             )
             .returning(ArtistModel)
         )
 
-        result = await self._session.execute(statement)
-        await self._session.commit()
+        try:
+            result = await self._session.execute(statement)
+            updated_model = result.scalar_one_or_none()
+            await self._session.commit()
+        except Exception:
+            await self._session.rollback()
+            raise
 
-        updated_data = result.scalar_one_or_none()
-
-        if updated_data is None:
+        if updated_model is None:
             return None
 
-        return ArtistMapper.to_entity(updated_data)
-    
+        return ArtistMapper.to_entity(updated_model)
 
     async def update_aggregation(
         self,
@@ -125,30 +140,33 @@ class ArtistRepository(IArtistRepository):
             .where(ArtistModel.id == artist_id)
             .values(
                 average_score=average_score,
-                review_count=review_count
+                review_count=review_count,
             )
             .returning(ArtistModel)
         )
 
+        # The caller owns the transaction. Do not commit or roll back here.
         result = await self._session.execute(statement)
-        await self._session.commit()
+        updated_model = result.scalar_one_or_none()
 
-        updated_data = result.scalar_one_or_none()
-
-        if updated_data is None:
+        if updated_model is None:
             return None
 
-        return ArtistMapper.to_entity(updated_data)
-
+        return ArtistMapper.to_entity(updated_model)
 
     async def delete(self, artist_id: UUID) -> bool:
         statement = (
             delete(ArtistModel)
             .where(ArtistModel.id == artist_id)
-            .returning(ArtistModel)
+            .returning(ArtistModel.id)
         )
 
-        result = await self._session.execute(statement)
-        await self._session.commit()
+        try:
+            result = await self._session.execute(statement)
+            deleted_id = result.scalar_one_or_none()
+            await self._session.commit()
+        except Exception:
+            await self._session.rollback()
+            raise
 
-        return result.rowcount > 0
+        return deleted_id is not None

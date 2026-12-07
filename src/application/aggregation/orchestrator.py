@@ -1,182 +1,293 @@
-from uuid import UUID
-from decimal import Decimal, ROUND_HALF_UP
 import logging
 
-from src.infrastructure.database.connection import AsyncSessionLocal
-from src.infrastructure.database.track.repository import TrackRepository
-from src.infrastructure.database.album.repository import AlbumRepository
-from src.infrastructure.database.artist.repository import ArtistRepository
-from src.application.review.score_aggregation_service import ScoreAggregationService, TrackScoreData, AlbumScoreData
+from decimal import Decimal, ROUND_HALF_UP
+from uuid import UUID
+
+from src.application.review.score_aggregation_service import (
+    AlbumScoreData,
+    ScoreAggregationService,
+    TrackScoreData,
+)
+
 
 logger = logging.getLogger(__name__)
 
+
 class AggregationOrchestrator:
+    def __init__(
+        self,
+        track_repository,
+        album_track_repository,
+        album_repository,
+        artist_repository,
+    ):
+        self._track_repository = track_repository
+        self._album_track_repository = album_track_repository
+        self._album_repository = album_repository
+        self._artist_repository = artist_repository
+
+    async def run_aggregation_for_new_review(
+        self,
+        track_id: UUID,
+        new_score_value: float,
+    ) -> None:
+        track = await self._track_repository.get_by_id(track_id)
+
+        if track is None:
+            raise RuntimeError(
+                f"Track {track_id} was not found during aggregation."
+            )
+
+        old_count = track.review_count or 0
+        old_average = track.average_score or Decimal("0.0")
+        new_score = Decimal(str(new_score_value))
+
+        new_count = old_count + 1
+
+        new_average = (
+            (old_average * Decimal(old_count)) + new_score
+        ) / Decimal(new_count)
+
+        track_average = new_average.quantize(
+            Decimal("0.1"),
+            rounding=ROUND_HALF_UP,
+        )
+
+        await self._track_repository.update_aggregation(
+            track.id,
+            average_score=track_average,
+            review_count=new_count,
+        )
+
+        await self._cascade_album_and_artist(
+            track.id,
+            self._track_repository,
+            self._album_track_repository,
+            self._album_repository,
+            self._artist_repository,
+        )
+
+        logger.info(
+            "New review aggregation completed for track %s",
+            track_id,
+        )
+
+    async def run_aggregation_for_updated_review(
+        self,
+        track_id: UUID,
+        old_score_value: float,
+        new_score_value: float,
+    ) -> None:
+        track = await self._track_repository.get_by_id(track_id)
+
+        if track is None:
+            raise RuntimeError(
+                f"Track {track_id} was not found during aggregation."
+            )
+
+        current_count = track.review_count or 0
+
+        if current_count <= 0:
+            raise RuntimeError(
+                f"Track {track_id} has an invalid review count."
+            )
+
+        current_average = (
+            track.average_score or Decimal("0.0")
+        )
+
+        old_score = Decimal(str(old_score_value))
+        new_score = Decimal(str(new_score_value))
+
+        new_average = (
+            (current_average * Decimal(current_count))
+            - old_score
+            + new_score
+        ) / Decimal(current_count)
+
+        track_average = new_average.quantize(
+            Decimal("0.1"),
+            rounding=ROUND_HALF_UP,
+        )
+
+        await self._track_repository.update_aggregation(
+            track.id,
+            average_score=track_average,
+            review_count=current_count,
+        )
+
+        await self._cascade_album_and_artist(
+            track.id,
+            self._track_repository,
+            self._album_track_repository,
+            self._album_repository,
+            self._artist_repository,
+        )
+
+        logger.info(
+            "Updated review aggregation completed for track %s",
+            track_id,
+        )
+
+    async def run_aggregation_for_deleted_review(
+        self,
+        track_id: UUID,
+        deleted_score_value: float,
+    ) -> None:
+        track = await self._track_repository.get_by_id(track_id)
+
+        if track is None:
+            raise RuntimeError(
+                f"Track {track_id} was not found during aggregation."
+            )
+
+        current_count = track.review_count or 0
+        current_average = (
+            track.average_score or Decimal("0.0")
+        )
+
+        deleted_score = Decimal(str(deleted_score_value))
+
+        if current_count <= 1:
+            new_count = 0
+            track_average = None
+        else:
+            new_count = current_count - 1
+
+            new_average = (
+                (current_average * Decimal(current_count))
+                - deleted_score
+            ) / Decimal(new_count)
+
+            track_average = new_average.quantize(
+                Decimal("0.1"),
+                rounding=ROUND_HALF_UP,
+            )
+
+        await self._track_repository.update_aggregation(
+            track.id,
+            average_score=track_average,
+            review_count=new_count,
+        )
+
+        await self._cascade_album_and_artist(
+            track.id,
+            self._track_repository,
+            self._album_track_repository,
+            self._album_repository,
+            self._artist_repository,
+        )
+
+        logger.info(
+            "Deleted review aggregation completed for track %s",
+            track_id,
+        )
+
     @staticmethod
-    async def run_aggregation_for_new_review(track_id: UUID, new_score_value: float) -> None:
-        async with AsyncSessionLocal() as session:
-            try:
-                track_repo = TrackRepository(session)
-                album_repo = AlbumRepository(session)
-                artist_repo = ArtistRepository(session)
+    async def _cascade_album_and_artist(
+        track_id: UUID,
+        track_repo,
+        album_track_repo,
+        album_repo,
+        artist_repo,
+    ) -> None:
+        associations = await album_track_repo.get_by_track(track_id)
 
-                track = await track_repo.get_by_id(track_id)
-                if not track:
-                    return
+        if not associations:
+            return
 
-                old_count = track.review_count or 0
-                old_avg = track.average_score or Decimal("0.0")
-                new_score = Decimal(str(new_score_value))
+        affected_album_ids = list(
+            dict.fromkeys(
+                association.album_id
+                for association in associations
+            )
+        )
 
-                new_count = old_count + 1
-                new_avg = ((old_avg * Decimal(old_count)) + new_score) / Decimal(new_count)
-                
-                track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        affected_artist_ids = set()
 
-                await track_repo.update_aggregation(track.id,
-                    average_score = track_average,
-                    review_count = new_count
-                )
+        for album_id in affected_album_ids:
+            album = await album_repo.get_by_id(album_id)
 
-                await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
+            if album is None:
+                continue
 
-                await session.commit()
-                logger.info(f"Notas agregadas (NOVA) com sucesso para a track {track_id}")
-
-            except Exception as e:
-                await session.rollback()
-                logger.error(f"Erro ao agregar notas (NOVA) da track {track_id}: {str(e)}")
-
-    @staticmethod
-    async def run_aggregation_for_updated_review(track_id: UUID, old_score_value: float, new_score_value: float) -> None:
-        async with AsyncSessionLocal() as session:
-            try:
-                track_repo = TrackRepository(session)
-                album_repo = AlbumRepository(session)
-                artist_repo = ArtistRepository(session)
-
-                track = await track_repo.get_by_id(track_id)
-                if not track:
-                    return
-
-                current_count = track.review_count or 0
-                if current_count == 0:
-                    return
-                    
-                current_avg = track.average_score or Decimal("0.0")
-                old_score = Decimal(str(old_score_value))
-                new_score = Decimal(str(new_score_value))
-
-                new_avg = ((current_avg * Decimal(current_count)) - old_score + new_score) / Decimal(current_count)
-                
-                track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-
-                await track_repo.update_aggregation(track.id,
-                    average_score = track_average
-                )
-
-                await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
-
-                await session.commit()
-                logger.info(f"Notas agregadas (ATUALIZAÇÃO) com sucesso para a track {track_id}")
-
-            except Exception as e:
-                await session.rollback()
-                logger.error(f"Erro ao agregar notas (ATUALIZAÇÃO) da track {track_id}: {str(e)}")
-
-
-    @staticmethod
-    async def run_aggregation_for_deleted_review(track_id: UUID, deleted_score_value: float) -> None:
-        async with AsyncSessionLocal() as session:
-            try:
-                track_repo = TrackRepository(session)
-                album_repo = AlbumRepository(session)
-                artist_repo = ArtistRepository(session)
-
-                track = await track_repo.get_by_id(track_id)
-                if not track:
-                    return
-
-                current_count = track.review_count or 0
-                current_avg = track.average_score or Decimal("0.0")
-                deleted_score = Decimal(str(deleted_score_value))
-
-                if current_count <= 1:
-                    new_count = 0
-                    track_average = None 
-                else:
-                    new_count = current_count - 1
-                    new_avg = ((current_avg * Decimal(current_count)) - deleted_score) / Decimal(new_count)
-                    track_average = new_avg.quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
-
-                await track_repo.update_aggregation(track.id,
-                    average_score = track_average,
-                    review_count = new_count
-                )
-
-                await AggregationOrchestrator._cascade_album_and_artist(track, track_repo, album_repo, artist_repo)
-
-                await session.commit()
-                logger.info(f"Notas agregadas (EXCLUSÃO) com sucesso para a track {track_id}")
-
-            except Exception as e:
-                await session.rollback()
-                logger.error(f"Erro ao agregar notas (EXCLUSÃO) da track {track_id}: {str(e)}")
-
-
-    @staticmethod
-    async def _cascade_album_and_artist(track, track_repo, album_repo, artist_repo) -> None:
-        album = await album_repo.get_by_id(track.album_id)
-
-        if album:
             album_tracks = await track_repo.get_by_album(album.id)
+
+            unique_tracks_by_id = {}
+
+            for album_track in album_tracks:
+                unique_tracks_by_id.setdefault(
+                    album_track.id,
+                    album_track,
+                )
 
             track_data_list = [
                 TrackScoreData(
-                    average=t.average_score,
-                    review_count=t.review_count
+                    average=track.average_score,
+                    review_count=track.review_count,
                 )
-                for t in album_tracks
-                if t.review_count > 0 and t.average_score is not None
+                for track in unique_tracks_by_id.values()
+                if (
+                    track.review_count > 0
+                    and track.average_score is not None
+                )
             ]
 
-            album_agg = ScoreAggregationService.calculate_album_average(
-                tracks=track_data_list,
-                total_tracks=album.total_tracks or len(album_tracks)
+            album_aggregation = (
+                ScoreAggregationService.calculate_album_average(
+                    tracks=track_data_list,
+                    total_tracks=(
+                        album.total_tracks
+                        or len(unique_tracks_by_id)
+                    ),
+                )
             )
 
             if (
-                album.average_score != album_agg.average
-                or album.review_count != album_agg.reviewed_count
+                album.average_score != album_aggregation.average
+                or album.review_count != album_aggregation.reviewed_count
             ):
-                await album_repo.update_aggregation(album.id,
-                    average_score = album_agg.average,
-                    review_count = album_agg.reviewed_count
+                await album_repo.update_aggregation(
+                    album.id,
+                    average_score=album_aggregation.average,
+                    review_count=album_aggregation.reviewed_count,
                 )
 
-            artist = await artist_repo.get_by_id(album.artist_id)
+            affected_artist_ids.add(album.artist_id)
 
-            if artist:
-                artist_albums = await album_repo.get_by_artist(artist.id)
+        for artist_id in affected_artist_ids:
+            artist = await artist_repo.get_by_id(artist_id)
 
-                album_data_list = [
-                    AlbumScoreData(
-                        average=a.average_score,
-                        reviewed_tracks=a.review_count
-                    )
-                    for a in artist_albums
-                    if a.review_count > 0 and a.average_score is not None
-                ]
+            if artist is None:
+                continue
 
-                artist_agg = ScoreAggregationService.calculate_artist_average(
-                    albums=album_data_list,
-                    total_albums=len(artist_albums)
+            artist_albums = await album_repo.get_by_artist(artist.id)
+
+            album_data_list = [
+                AlbumScoreData(
+                    average=album.average_score,
+                    reviewed_tracks=album.review_count,
                 )
-
+                for album in artist_albums
                 if (
-                    artist.average_score != artist_agg.average
-                    or artist.review_count != artist_agg.reviewed_count
-                ):
-                    await artist_repo.update_aggregation(artist.id,
-                        average_score = artist_agg.average,
-                        review_count = artist_agg.reviewed_count
-                    )
+                    album.review_count > 0
+                    and album.average_score is not None
+                )
+            ]
+
+            artist_aggregation = (
+                ScoreAggregationService.calculate_artist_average(
+                    albums=album_data_list,
+                    total_albums=len(artist_albums),
+                )
+            )
+
+            if (
+                artist.average_score != artist_aggregation.average
+                or artist.review_count != artist_aggregation.reviewed_count
+            ):
+                await artist_repo.update_aggregation(
+                    artist.id,
+                    average_score=artist_aggregation.average,
+                    review_count=artist_aggregation.reviewed_count,
+                )

@@ -1,8 +1,10 @@
-from src.domain.track.entity import Track
-from abc import abstractmethod, ABC
-from uuid import UUID
+from abc import ABC, abstractmethod
 from datetime import datetime
 from decimal import Decimal
+from uuid import UUID
+
+from src.domain.track.entity import Track
+
 
 class ITrackRepository(ABC):
     @abstractmethod
@@ -10,11 +12,18 @@ class ITrackRepository(ABC):
         ...
 
     @abstractmethod
+    async def save_many(self, tracks: list[Track]) -> list[Track]:
+        ...
+
+    @abstractmethod
     async def get_by_id(self, track_id: UUID) -> Track | None:
         ...
 
     @abstractmethod
-    async def get_by_id_with_album_mbid(self, track_id: UUID) -> tuple[Track, str] | None:
+    async def get_by_id_with_album_mbid(
+        self,
+        track_id: UUID,
+    ) -> tuple[Track, str] | None:
         ...
 
     @abstractmethod
@@ -22,11 +31,24 @@ class ITrackRepository(ABC):
         ...
 
     @abstractmethod
-    async def get_by_mbids_with_album_mbids(self, mbid: list[str]) -> list[tuple[Track, str]]:
+    async def get_by_mbids(
+        self,
+        mbids: list[str],
+    ) -> list[Track]:
         ...
 
     @abstractmethod
-    async def get_by_album(self, album_id: UUID) -> list[Track]:
+    async def get_by_mbids_with_album_mbids(
+        self,
+        mbids: list[str],
+    ) -> list[tuple[Track, str]]:
+        ...
+
+    @abstractmethod
+    async def get_by_album(
+        self,
+        album_id: UUID,
+    ) -> list[Track]:
         ...
 
     @abstractmethod
@@ -45,11 +67,19 @@ class ITrackRepository(ABC):
         ...
 
     @abstractmethod
-    async def get_all(self, limit: int, offset: int) -> list[Track]:
+    async def get_all(
+        self,
+        limit: int,
+        offset: int,
+    ) -> list[Track]:
         ...
 
     @abstractmethod
-    async def get_all_with_album_mbids(self, limit: int, offset: int) -> list[tuple[Track, str]]:
+    async def get_all_with_album_mbids(
+        self,
+        limit: int,
+        offset: int,
+    ) -> list[tuple[Track, str]]:
         ...
 
     @abstractmethod
@@ -58,14 +88,19 @@ class ITrackRepository(ABC):
         track_id: UUID,
         *,
         title: str,
-        position: int,
         duration_ms: int | None,
         metadata_updated_at: datetime,
     ) -> Track | None:
         ...
-    
+
     @abstractmethod
-    async def update_aggregation(self, track_id: UUID, *, average_score: Decimal | None, review_count: int) -> Track | None:
+    async def update_aggregation(
+        self,
+        track_id: UUID,
+        *,
+        average_score: Decimal | None,
+        review_count: int,
+    ) -> Track | None:
         ...
 
     @abstractmethod

@@ -21,6 +21,10 @@ class IReviewRepository(ABC):
         ...
 
     @abstractmethod
+    async def get_by_album(self, album_id: UUID, limit: int, offset: int) -> list[Review]:
+        ...
+
+    @abstractmethod
     async def get_by_user_and_track(
         self,
         user_id: UUID,
