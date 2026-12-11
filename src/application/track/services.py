@@ -34,7 +34,7 @@ class TrackService():
     async def get_track_by_mbid(self, track_mbid: str) -> dict:
         mbz_data = await self._musicbrainz_client.get_recording(
             track_mbid,
-            inc="releases artists"
+            inc="releases artists release-groups"
         )
 
         if mbz_data is None:
@@ -93,7 +93,9 @@ class TrackService():
             "id": local_track.id if local_track else None,
             "mbid": mbz_data["id"],
             "album_id": local_track.album_id if local_track else None,
-            "album_mbid": local_album_mbid or release.get("id"),
+            "album_mbid": local_album_mbid or self._extract_release_group_mbid(
+                releases, mbz_data.get("release-groups")
+            ),
             "title": mbz_data["title"],
             "artist_name": artist_name,
             "album_title": album_title,
@@ -167,7 +169,9 @@ class TrackService():
                 "title": item.get("title"),
                 "artist_name": artist_name,
                 "album_title": album_name,
-                "album_mbid": local_album_mbid or release.get("id"),
+                "album_mbid": local_album_mbid or self._extract_release_group_mbid(
+                    releases, item.get("release-groups")
+                ),
                 "average_score": (
                     local_track.average_score
                     if local_track
@@ -232,6 +236,46 @@ class TrackService():
         exact_boost = f'recording:"{clean_query}"^2'
 
         return f"({exact_boost}) OR ({flexible_query})"
+
+
+    @staticmethod
+    def _extract_release_group_mbid(
+        releases: Any,
+        release_groups: Any = None,
+    ) -> str | None:
+        """Return a valid Release Group MBID associated with a recording.
+
+        A Release MBID identifies a particular edition and must never be used
+        where the API contract expects the canonical Release Group MBID.
+        """
+        candidates: list[Any] = []
+
+        if isinstance(releases, list):
+            for release in releases:
+                if not isinstance(release, dict):
+                    continue
+
+                release_group = release.get("release-group")
+                if isinstance(release_group, dict):
+                    candidates.append(release_group.get("id"))
+
+        if isinstance(release_groups, list):
+            candidates.extend(
+                group.get("id")
+                for group in release_groups
+                if isinstance(group, dict)
+            )
+
+        for candidate in candidates:
+            if not isinstance(candidate, str):
+                continue
+
+            try:
+                return str(UUID(candidate))
+            except ValueError:
+                continue
+
+        return None
 
 
     @staticmethod

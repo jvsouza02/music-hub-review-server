@@ -6,15 +6,13 @@ from src.infrastructure.database.user.repository import UserRepository
 from src.domain.user.repository import IUserRepository
 from src.application.user.services import UserService
 
-
 def get_user_repository(
     session: Annotated[
         AsyncSession,
-        Depends(get_db)
+        Depends(get_db, scope="function")
     ]
 ) -> UserRepository:
     return UserRepository(session)
-
 
 def get_user_service(
     repository: Annotated[IUserRepository, Depends(get_user_repository)]

@@ -10,7 +10,6 @@ from src.domain.album.repository import IAlbumRepository
 from src.infrastructure.database.album.mapper import AlbumMapper
 from src.infrastructure.database.album.model import AlbumModel
 
-
 class AlbumRepository(IAlbumRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -18,13 +17,9 @@ class AlbumRepository(IAlbumRepository):
     async def save(self, album: Album) -> Album:
         album_model = AlbumMapper.to_model(album)
 
-        try:
-            self._session.add(album_model)
-            await self._session.commit()
-            await self._session.refresh(album_model)
-        except Exception:
-            await self._session.rollback()
-            raise
+        self._session.add(album_model)
+        await self._session.flush()
+        await self._session.refresh(album_model)
 
         return AlbumMapper.to_entity(album_model)
 
@@ -40,6 +35,60 @@ class AlbumRepository(IAlbumRepository):
             return None
 
         return AlbumMapper.to_entity(album_model)
+
+    async def get_by_ids(self, album_ids: list[UUID]) -> list[Album]:
+        if not album_ids:
+            return []
+
+        statement = (
+            select(AlbumModel)
+            .where(AlbumModel.id.in_(album_ids))
+            .order_by(AlbumModel.id.asc())
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            AlbumMapper.to_entity(model)
+            for model in result.scalars().all()
+        ]
+
+    async def get_by_artist_ids(
+        self,
+        artist_ids: list[UUID],
+    ) -> list[Album]:
+        if not artist_ids:
+            return []
+
+        statement = (
+            select(AlbumModel)
+            .where(AlbumModel.artist_id.in_(artist_ids))
+            .order_by(
+                AlbumModel.artist_id.asc(),
+                AlbumModel.release_date.desc().nulls_last(),
+                AlbumModel.id.asc(),
+            )
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            AlbumMapper.to_entity(model)
+            for model in result.scalars().all()
+        ]
+
+    async def lock_by_ids(self, album_ids: list[UUID]) -> None:
+        if not album_ids:
+            return
+
+        statement = (
+            select(AlbumModel.id)
+            .where(AlbumModel.id.in_(album_ids))
+            .order_by(AlbumModel.id.asc())
+            .with_for_update()
+        )
+
+        await self._session.execute(statement)
 
     async def get_by_mbid(self, mbid: str) -> Album | None:
         statement = select(AlbumModel).where(
@@ -175,13 +224,8 @@ class AlbumRepository(IAlbumRepository):
             .returning(AlbumModel)
         )
 
-        try:
-            result = await self._session.execute(statement)
-            updated_model = result.scalar_one_or_none()
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        result = await self._session.execute(statement)
+        updated_model = result.scalar_one_or_none()
 
         if updated_model is None:
             return None
@@ -205,7 +249,6 @@ class AlbumRepository(IAlbumRepository):
             .returning(AlbumModel)
         )
 
-        # The caller owns the transaction. Do not commit or roll back here.
         result = await self._session.execute(statement)
         updated_model = result.scalar_one_or_none()
 
@@ -221,12 +264,7 @@ class AlbumRepository(IAlbumRepository):
             .returning(AlbumModel.id)
         )
 
-        try:
-            result = await self._session.execute(statement)
-            deleted_id = result.scalar_one_or_none()
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        result = await self._session.execute(statement)
+        deleted_id = result.scalar_one_or_none()
 
         return deleted_id is not None

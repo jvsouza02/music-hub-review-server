@@ -118,6 +118,7 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
                     {
                         "id": musicbrainz_album_mbid,
                         "title": "MusicBrainz Album",
+                        "release-group": {"id": str(uuid4())},
                     }
                 ],
             }
@@ -130,7 +131,8 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_search_uses_musicbrainz_album_when_track_is_not_local(self):
         track_mbid = str(uuid4())
-        album_mbid = str(uuid4())
+        release_mbid = str(uuid4())
+        release_group_mbid = str(uuid4())
 
         self.musicbrainz.search_results = [
             {
@@ -141,8 +143,9 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
                 ],
                 "releases": [
                     {
-                        "id": album_mbid,
+                        "id": release_mbid,
                         "title": "External Album",
+                        "release-group": {"id": release_group_mbid},
                     }
                 ],
             }
@@ -151,7 +154,8 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         result = await self.service.search_tracks("External Track")
 
         self.assertEqual(len(result), 1)
-        self.assertEqual(result[0]["album_mbid"], album_mbid)
+        self.assertEqual(result[0]["album_mbid"], release_group_mbid)
+        self.assertNotEqual(result[0]["album_mbid"], release_mbid)
 
     async def test_track_details_prefers_local_album(self):
         track = make_track()
@@ -179,6 +183,47 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         result = await self.service.get_track_by_mbid(track.mbid)
 
         self.assertEqual(result["album_mbid"], local_album_mbid)
+
+    async def test_track_details_uses_release_group_mbid_for_external_track(self):
+        track_mbid = str(uuid4())
+        release_mbid = str(uuid4())
+        release_group_mbid = str(uuid4())
+
+        self.musicbrainz.recordings[track_mbid] = {
+            "id": track_mbid,
+            "title": "External Track",
+            "artist-credit": [],
+            "releases": [
+                {
+                    "id": release_mbid,
+                    "title": "External Album",
+                    "release-group": {"id": release_group_mbid},
+                }
+            ],
+        }
+
+        result = await self.service.get_track_by_mbid(track_mbid)
+
+        self.assertEqual(result["album_mbid"], release_group_mbid)
+        self.assertNotEqual(result["album_mbid"], release_mbid)
+
+    async def test_track_search_does_not_mislabel_release_mbid_as_release_group(self):
+        track_mbid = str(uuid4())
+        release_mbid = str(uuid4())
+
+        self.musicbrainz.search_results = [
+            {
+                "id": track_mbid,
+                "title": "External Track",
+                "artist-credit": [{"name": "External Artist"}],
+                "releases": [{"id": release_mbid, "title": "External Album"}],
+            }
+        ]
+
+        result = await self.service.search_tracks("External Track")
+
+        self.assertEqual(len(result), 1)
+        self.assertIsNone(result[0]["album_mbid"])
 
     async def test_get_tracks_by_album_includes_album_mbid(self):
         track = make_track()

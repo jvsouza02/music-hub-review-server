@@ -1,7 +1,5 @@
 from uuid import UUID
 
-from sqlalchemy.ext.asyncio import AsyncSession
-
 from src.application.album.services import AlbumService
 from src.application.aggregation.orchestrator import (
     AggregationOrchestrator,
@@ -23,7 +21,6 @@ from src.domain.track.exceptions import TrackNotFoundException
 from src.domain.track.repository import ITrackRepository
 from src.domain.user.exceptions import NotAuthorizedUser
 
-
 class ReviewService:
     def __init__(
         self,
@@ -31,14 +28,12 @@ class ReviewService:
         track_repository: ITrackRepository,
         album_service: AlbumService,
         musicbrainz_client: IMusicBrainzClient,
-        session: AsyncSession,
         aggregation_orchestrator: AggregationOrchestrator,
     ):
         self._review_repository = review_repository
         self._track_repository = track_repository
         self._album_service = album_service
         self._musicbrainz_client = musicbrainz_client
-        self._session = session
         self._aggregation_orchestrator = aggregation_orchestrator
 
     async def create_review(
@@ -48,42 +43,38 @@ class ReviewService:
         score_value: float,
         body: str | None,
     ) -> Review:
-        try:
-            score_obj = Score.from_float(score_value)
+        score_obj = Score.from_float(score_value)
 
-            track = await self._get_or_create_track(track_mbid)
+        track = await self._get_or_create_track(track_mbid)
 
-            existing_review = (
-                await self._review_repository.get_by_user_and_track(
-                    user_id,
-                    track.id,
-                )
-            )
+        await self._aggregation_orchestrator.lock_scope_for_track(
+            track.id
+        )
 
-            if existing_review is not None:
-                raise ReviewAlreadyExistsException()
-
-            review = Review(
-                user_id=user_id,
-                track_id=track.id,
-                score=score_obj,
-                body=body,
-            )
-
-            saved_review = await self._review_repository.save(review)
-
-            await self._aggregation_orchestrator.run_aggregation_for_new_review(
+        existing_review = (
+            await self._review_repository.get_by_user_and_track(
+                user_id,
                 track.id,
-                score_value,
             )
+        )
 
-            await self._session.commit()
+        if existing_review is not None:
+            raise ReviewAlreadyExistsException()
 
-            return saved_review
+        review = Review(
+            user_id=user_id,
+            track_id=track.id,
+            score=score_obj,
+            body=body,
+        )
 
-        except Exception:
-            await self._session.rollback()
-            raise
+        saved_review = await self._review_repository.save(review)
+
+        await self._aggregation_orchestrator.run_aggregation_for_new_review(
+            track.id,
+        )
+
+        return saved_review
 
     async def _get_or_create_track(
         self,
@@ -278,93 +269,106 @@ class ReviewService:
         new_score_value: float | None = None,
         new_body: str | None = None,
     ) -> tuple[Review, float]:
-        try:
-            review = await self._review_repository.get_by_id(
-                review_id
+        review = await self._review_repository.get_by_id(
+            review_id
+        )
+
+        if review is None:
+            raise ReviewNotFoundException()
+
+        if review.user_id != current_user_id:
+            raise NotAuthorizedUser()
+
+        new_score = (
+            Score.from_float(new_score_value)
+            if new_score_value is not None
+            else None
+        )
+
+        if new_score is not None:
+            await self._aggregation_orchestrator.lock_scope_for_track(
+                review.track_id
             )
 
+            review = await self._review_repository.get_by_id(review_id)
             if review is None:
                 raise ReviewNotFoundException()
 
             if review.user_id != current_user_id:
                 raise NotAuthorizedUser()
 
-            old_score_float = float(review.score.value)
+            new_score = Score.from_float(new_score_value)
 
-            update_data = {
-                "is_edited": True,
-            }
+        old_score_float = float(review.score.value)
 
-            new_score_float = None
+        update_data = {
+            "is_edited": True,
+        }
 
-            if new_score_value is not None:
-                new_score = Score.from_float(new_score_value)
-                new_score_float = float(new_score.value)
-                update_data["score"] = new_score.value
+        new_score_float = None
 
-            if new_body is not None:
-                update_data["body"] = new_body
+        if new_score is not None:
+            new_score_float = float(new_score.value)
+            update_data["score"] = new_score.value
 
-            updated_review = await self._review_repository.update(
-                review_id,
-                update_data,
+        if new_body is not None:
+            update_data["body"] = new_body
+
+        updated_review = await self._review_repository.update(
+            review_id,
+            update_data,
+        )
+
+        if updated_review is None:
+            raise ReviewNotFoundException()
+
+        if (
+            new_score_float is not None
+            and old_score_float != new_score_float
+        ):
+            await self._aggregation_orchestrator.run_aggregation_for_updated_review(
+                updated_review.track_id,
             )
 
-            if updated_review is None:
-                raise ReviewNotFoundException()
-
-            if (
-                new_score_float is not None
-                and old_score_float != new_score_float
-            ):
-                await self._aggregation_orchestrator.run_aggregation_for_updated_review(
-                    updated_review.track_id,
-                    old_score_float,
-                    new_score_float,
-                )
-
-            await self._session.commit()
-
-            return updated_review, old_score_float
-
-        except Exception:
-            await self._session.rollback()
-            raise
+        return updated_review, old_score_float
 
     async def delete_review(
         self,
         review_id: UUID,
         current_user_id: UUID,
     ) -> tuple[Review, float]:
-        try:
-            review = await self._review_repository.get_by_id(
-                review_id
-            )
+        review = await self._review_repository.get_by_id(
+            review_id
+        )
 
-            if review is None:
-                raise ReviewNotFoundException()
+        if review is None:
+            raise ReviewNotFoundException()
 
-            if review.user_id != current_user_id:
-                raise NotAuthorizedUser()
+        if review.user_id != current_user_id:
+            raise NotAuthorizedUser()
 
-            old_score_float = float(review.score.value)
+        await self._aggregation_orchestrator.lock_scope_for_track(
+            review.track_id
+        )
 
-            deleted = await self._review_repository.delete(
-                review_id
-            )
+        review = await self._review_repository.get_by_id(review_id)
+        if review is None:
+            raise ReviewNotFoundException()
 
-            if not deleted:
-                raise ReviewNotFoundException()
+        if review.user_id != current_user_id:
+            raise NotAuthorizedUser()
 
-            await self._aggregation_orchestrator.run_aggregation_for_deleted_review(
-                review.track_id,
-                old_score_float,
-            )
+        old_score_float = float(review.score.value)
 
-            await self._session.commit()
+        deleted = await self._review_repository.delete(
+            review_id
+        )
 
-            return review, old_score_float
+        if not deleted:
+            raise ReviewNotFoundException()
 
-        except Exception:
-            await self._session.rollback()
-            raise
+        await self._aggregation_orchestrator.run_aggregation_for_deleted_review(
+            review.track_id,
+        )
+
+        return review, old_score_float

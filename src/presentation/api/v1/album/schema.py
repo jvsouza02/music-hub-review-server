@@ -5,8 +5,13 @@ from pydantic import BaseModel, ConfigDict, Field
 
 class AlbumResponse(BaseModel):
     id: UUID
-    mbid: str
-    release_mbid: str | None = None
+    mbid: str = Field(
+        description="MusicBrainz Release Group MBID identifying the album.",
+    )
+    release_mbid: str | None = Field(
+        default=None,
+        description="MusicBrainz Release MBID identifying a specific edition.",
+    )
     artist_id: UUID
     title: str
     release_date: str | None = None
@@ -27,7 +32,9 @@ class AlbumReleaseGroupDetailsResponse(AlbumDetailsResponse):
 
 
 class AlbumSearchResult(BaseModel):
-    mbid: UUID
+    mbid: UUID = Field(
+        description="MusicBrainz Release Group MBID identifying the album.",
+    )
     title: str
     artist_name: str | None = None
     artist_mbid: UUID | None = None

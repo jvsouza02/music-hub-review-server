@@ -12,6 +12,7 @@ class AlbumTrackRepositoryTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.session = MagicMock()
         self.session.execute = AsyncMock()
+        self.session.flush = AsyncMock()
         self.session.commit = AsyncMock()
         self.session.rollback = AsyncMock()
         self.session.add_all = MagicMock()
@@ -45,47 +46,26 @@ class AlbumTrackRepositoryTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_get_by_album_returns_associations(self):
         first = self.make_association(position=1)
-        second = self.make_association(
-            position=2,
-            track_id=uuid4(),
-        )
+        second = self.make_association(position=2, track_id=uuid4())
+        self.session.execute.return_value = self.make_result([first, second])
 
-        result = self.make_result([first, second])
-        self.session.execute.return_value = result
-
-        associations = await self.repository.get_by_album(
-            self.album_id
-        )
+        associations = await self.repository.get_by_album(self.album_id)
 
         self.assertEqual(len(associations), 2)
         self.assertEqual(associations[0].position, 1)
         self.assertEqual(associations[1].position, 2)
 
         statement = self.session.execute.await_args.args[0]
-        self.assertIn(
-            "ORDER BY album_tracks.position ASC",
-            str(statement),
-        )
+        self.assertIn("ORDER BY album_tracks.position ASC", str(statement))
 
     async def test_get_by_track_returns_all_album_associations(self):
         first_album_id = self.album_id
         second_album_id = uuid4()
+        first = self.make_association(album_id=first_album_id, position=3)
+        second = self.make_association(album_id=second_album_id, position=7)
+        self.session.execute.return_value = self.make_result([first, second])
 
-        first = self.make_association(
-            album_id=first_album_id,
-            position=3,
-        )
-        second = self.make_association(
-            album_id=second_album_id,
-            position=7,
-        )
-
-        result = self.make_result([first, second])
-        self.session.execute.return_value = result
-
-        associations = await self.repository.get_by_track(
-            self.track_id
-        )
+        associations = await self.repository.get_by_track(self.track_id)
 
         self.assertEqual(len(associations), 2)
         self.assertEqual(
@@ -95,122 +75,91 @@ class AlbumTrackRepositoryTests(unittest.IsolatedAsyncioTestCase):
 
         statement = self.session.execute.await_args.args[0]
         self.assertIn(
-            "ORDER BY album_tracks.album_id ASC, "
-            "album_tracks.position ASC",
+            "ORDER BY album_tracks.album_id ASC, album_tracks.position ASC",
             str(statement),
         )
 
-    async def test_replace_for_album_allows_same_track_at_different_positions(
-        self,
-    ):
-        association_one = self.make_association(
-            position=1,
-            track_number="1",
-        )
-        association_two = self.make_association(
-            position=2,
-            track_number="2",
-        )
+    async def test_replace_for_album_flushes_inserted_associations(self):
+        first = self.make_association(position=1, track_number="1")
+        second = self.make_association(position=2, track_number="2")
 
         lock_result = MagicMock()
         lock_result.scalar_one_or_none.return_value = self.album_id
-
-        self.session.execute.side_effect = [
-            lock_result,
-            MagicMock(),
-        ]
+        self.session.execute.side_effect = [lock_result, MagicMock()]
 
         await self.repository.replace_for_album(
             self.album_id,
-            [association_one, association_two],
+            [first, second],
         )
 
-        self.assertEqual(
-            self.session.execute.await_count,
-            2,
-        )
-
+        self.assertEqual(self.session.execute.await_count, 2)
         self.session.add_all.assert_called_once()
-
         inserted_models = self.session.add_all.call_args.args[0]
 
         self.assertEqual(len(inserted_models), 2)
-        self.assertEqual(
-            inserted_models[0].track_id,
-            inserted_models[1].track_id,
-        )
-        self.assertNotEqual(
-            inserted_models[0].position,
-            inserted_models[1].position,
-        )
-
-        self.session.commit.assert_awaited_once()
+        self.assertEqual(inserted_models[0].track_id, inserted_models[1].track_id)
+        self.assertNotEqual(inserted_models[0].position, inserted_models[1].position)
+        self.session.flush.assert_awaited_once()
+        self.session.commit.assert_not_awaited()
         self.session.rollback.assert_not_awaited()
 
-    async def test_replace_for_album_with_empty_list_removes_associations(
-        self,
-    ):
+    async def test_replace_with_empty_list_does_not_add_or_flush(self):
         lock_result = MagicMock()
         lock_result.scalar_one_or_none.return_value = self.album_id
+        self.session.execute.side_effect = [lock_result, MagicMock()]
 
-        self.session.execute.side_effect = [
-            lock_result,
-            MagicMock(),
-        ]
+        await self.repository.replace_for_album(self.album_id, [])
 
-        await self.repository.replace_for_album(
-            self.album_id,
-            [],
-        )
-
-        self.session.execute.assert_awaited()
+        self.assertEqual(self.session.execute.await_count, 2)
         self.session.add_all.assert_not_called()
-        self.session.commit.assert_awaited_once()
+        self.session.flush.assert_not_awaited()
+        self.session.commit.assert_not_awaited()
 
     async def test_replace_rejects_association_from_another_album(self):
-        association = self.make_association(
-            album_id=uuid4(),
-        )
+        association = self.make_association(album_id=uuid4())
 
         with self.assertRaises(ValueError):
-            await self.repository.replace_for_album(
-                self.album_id,
-                [association],
-            )
+            await self.repository.replace_for_album(self.album_id, [association])
 
         self.session.execute.assert_not_awaited()
-        self.session.commit.assert_not_awaited()
+        self.session.add_all.assert_not_called()
+        self.session.flush.assert_not_awaited()
 
     async def test_replace_rejects_duplicate_positions(self):
-        first = self.make_association(
+        first = self.make_association(position=1)
+        second = self.make_association(position=1, track_id=uuid4())
+
+        with self.assertRaises(ValueError):
+            await self.repository.replace_for_album(self.album_id, [first, second])
+
+        self.session.execute.assert_not_awaited()
+        self.session.flush.assert_not_awaited()
+
+    async def test_replace_rejects_non_positive_medium_position(self):
+        association = MagicMock(
+            album_id=self.album_id,
             position=1,
-        )
-        second = self.make_association(
-            position=1,
-            track_id=uuid4(),
+            medium_position=0,
+            track_id=self.track_id,
+            track_number="1",
         )
 
         with self.assertRaises(ValueError):
-            await self.repository.replace_for_album(
-                self.album_id,
-                [first, second],
-            )
+            await self.repository.replace_for_album(self.album_id, [association])
 
         self.session.execute.assert_not_awaited()
-        self.session.commit.assert_not_awaited()
+        self.session.flush.assert_not_awaited()
 
-    async def test_replace_rolls_back_when_database_operation_fails(self):
-        self.session.execute.side_effect = RuntimeError(
-            "Database failure"
-        )
+    async def test_replace_propagates_database_failure_without_rollback(self):
+        self.session.execute.side_effect = RuntimeError("Database failure")
 
-        with self.assertRaises(RuntimeError):
+        with self.assertRaisesRegex(RuntimeError, "Database failure"):
             await self.repository.replace_for_album(
                 self.album_id,
                 [self.make_association()],
             )
 
-        self.session.rollback.assert_awaited_once()
+        self.session.rollback.assert_not_awaited()
         self.session.commit.assert_not_awaited()
 
 

@@ -386,7 +386,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             [
                 {
                     "mbid": self.selected_release_mbid,
-                    "inc": "artist-credits media recordings",
+                    "inc": "artist-credits media recordings release-groups",
                 }
             ],
         )
@@ -567,7 +567,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             [
                 {
                     "mbid": self.selected_release_mbid,
-                    "inc": "artist-credits media recordings",
+                    "inc": "artist-credits media recordings release-groups",
                 }
             ],
         )

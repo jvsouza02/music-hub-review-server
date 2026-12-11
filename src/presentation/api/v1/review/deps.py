@@ -20,9 +20,8 @@ from src.infrastructure.database.track.repository import TrackRepository
 from src.presentation.api.v1.album.deps import get_album_service
 from src.presentation.api.v1.deps import get_musicbrainz_client
 
-
 async def get_review_service(
-    session: Annotated[AsyncSession, Depends(get_db)],
+    session: Annotated[AsyncSession, Depends(get_db, scope="function")],
     musicbrainz_client: Annotated[
         IMusicBrainzClient,
         Depends(get_musicbrainz_client),
@@ -43,6 +42,7 @@ async def get_review_service(
         album_track_repository=album_track_repo,
         album_repository=album_repo,
         artist_repository=artist_repo,
+        review_repository=review_repo,
     )
 
     return ReviewService(
@@ -50,6 +50,5 @@ async def get_review_service(
         track_repository=track_repo,
         album_service=album_service,
         musicbrainz_client=musicbrainz_client,
-        session=session,
         aggregation_orchestrator=aggregation_orchestrator,
     )

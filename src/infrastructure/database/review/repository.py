@@ -1,7 +1,8 @@
+from decimal import Decimal
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.review.entity import Review
@@ -22,6 +23,33 @@ class ReviewRepository(IReviewRepository):
         await self._session.flush()
 
         return ReviewMapper.to_entity(review_model)
+
+    async def get_score_summaries_by_track_ids(
+        self,
+        track_ids: list[UUID],
+    ) -> dict[UUID, tuple[Decimal, int]]:
+        if not track_ids:
+            return {}
+
+        statement = (
+            select(
+                ReviewModel.track_id,
+                func.sum(ReviewModel.score).label("score_sum"),
+                func.count(ReviewModel.id).label("review_count"),
+            )
+            .where(
+                ReviewModel.track_id.in_(track_ids),
+                ReviewModel.is_active.is_(True),
+            )
+            .group_by(ReviewModel.track_id)
+        )
+
+        result = await self._session.execute(statement)
+
+        return {
+            track_id: (Decimal(score_sum), int(review_count))
+            for track_id, score_sum, review_count in result.all()
+        }
 
     async def get_by_id(self, review_id: UUID) -> Review | None:
         statement = select(ReviewModel).where(

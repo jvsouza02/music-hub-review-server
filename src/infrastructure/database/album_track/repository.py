@@ -9,7 +9,6 @@ from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album_track.mapper import AlbumTrackMapper
 from src.infrastructure.database.album_track.model import AlbumTrackModel
 
-
 class AlbumTrackRepository(IAlbumTrackRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -38,6 +37,29 @@ class AlbumTrackRepository(IAlbumTrackRepository):
         statement = (
             select(AlbumTrackModel)
             .where(AlbumTrackModel.track_id == track_id)
+            .order_by(
+                AlbumTrackModel.album_id.asc(),
+                AlbumTrackModel.position.asc(),
+            )
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            AlbumTrackMapper.to_entity(model)
+            for model in result.scalars().all()
+        ]
+
+    async def get_by_albums(
+        self,
+        album_ids: list[UUID],
+    ) -> list[AlbumTrack]:
+        if not album_ids:
+            return []
+
+        statement = (
+            select(AlbumTrackModel)
+            .where(AlbumTrackModel.album_id.in_(album_ids))
             .order_by(
                 AlbumTrackModel.album_id.asc(),
                 AlbumTrackModel.position.asc(),
@@ -87,37 +109,31 @@ class AlbumTrackRepository(IAlbumTrackRepository):
                 "Medium positions must be positive."
             )
 
-        try:
-            lock_statement = (
-                select(AlbumModel.id)
-                .where(AlbumModel.id == album_id)
-                .with_for_update()
+        lock_statement = (
+            select(AlbumModel.id)
+            .where(AlbumModel.id == album_id)
+            .with_for_update()
+        )
+
+        lock_result = await self._session.execute(lock_statement)
+
+        if lock_result.scalar_one_or_none() is None:
+            raise ValueError(
+                f"Album {album_id} does not exist."
             )
 
-            lock_result = await self._session.execute(lock_statement)
+        delete_statement = (
+            delete(AlbumTrackModel)
+            .where(AlbumTrackModel.album_id == album_id)
+        )
 
-            if lock_result.scalar_one_or_none() is None:
-                raise ValueError(
-                    f"Album {album_id} does not exist."
-                )
+        await self._session.execute(delete_statement)
 
-            delete_statement = (
-                delete(AlbumTrackModel)
-                .where(AlbumTrackModel.album_id == album_id)
-            )
+        if associations:
+            models = [
+                AlbumTrackMapper.to_model(association)
+                for association in associations
+            ]
 
-            await self._session.execute(delete_statement)
-
-            if associations:
-                models = [
-                    AlbumTrackMapper.to_model(association)
-                    for association in associations
-                ]
-
-                self._session.add_all(models)
-
-            await self._session.commit()
-
-        except Exception:
-            await self._session.rollback()
-            raise
+            self._session.add_all(models)
+            await self._session.flush()

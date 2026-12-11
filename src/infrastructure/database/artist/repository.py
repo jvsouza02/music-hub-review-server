@@ -10,7 +10,6 @@ from src.domain.artist.repository import IArtistRepository
 from src.infrastructure.database.artist.mapper import ArtistMapper
 from src.infrastructure.database.artist.model import ArtistModel
 
-
 class ArtistRepository(IArtistRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -18,12 +17,9 @@ class ArtistRepository(IArtistRepository):
     async def save(self, artist: Artist) -> Artist:
         artist_model = ArtistMapper.to_model(artist)
 
-        try:
-            self._session.add(artist_model)
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        self._session.add(artist_model)
+        await self._session.flush()
+        await self._session.refresh(artist_model)
 
         return ArtistMapper.to_entity(artist_model)
 
@@ -39,6 +35,36 @@ class ArtistRepository(IArtistRepository):
             return None
 
         return ArtistMapper.to_entity(artist_model)
+
+    async def get_by_ids(self, artist_ids: list[UUID]) -> list[Artist]:
+        if not artist_ids:
+            return []
+
+        statement = (
+            select(ArtistModel)
+            .where(ArtistModel.id.in_(artist_ids))
+            .order_by(ArtistModel.id.asc())
+        )
+
+        result = await self._session.execute(statement)
+
+        return [
+            ArtistMapper.to_entity(model)
+            for model in result.scalars().all()
+        ]
+
+    async def lock_by_ids(self, artist_ids: list[UUID]) -> None:
+        if not artist_ids:
+            return
+
+        statement = (
+            select(ArtistModel.id)
+            .where(ArtistModel.id.in_(artist_ids))
+            .order_by(ArtistModel.id.asc())
+            .with_for_update()
+        )
+
+        await self._session.execute(statement)
 
     async def get_by_mbid(self, artist_mbid: str) -> Artist | None:
         statement = select(ArtistModel).where(
@@ -115,13 +141,8 @@ class ArtistRepository(IArtistRepository):
             .returning(ArtistModel)
         )
 
-        try:
-            result = await self._session.execute(statement)
-            updated_model = result.scalar_one_or_none()
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        result = await self._session.execute(statement)
+        updated_model = result.scalar_one_or_none()
 
         if updated_model is None:
             return None
@@ -145,7 +166,6 @@ class ArtistRepository(IArtistRepository):
             .returning(ArtistModel)
         )
 
-        # The caller owns the transaction. Do not commit or roll back here.
         result = await self._session.execute(statement)
         updated_model = result.scalar_one_or_none()
 
@@ -161,12 +181,7 @@ class ArtistRepository(IArtistRepository):
             .returning(ArtistModel.id)
         )
 
-        try:
-            result = await self._session.execute(statement)
-            deleted_id = result.scalar_one_or_none()
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        result = await self._session.execute(statement)
+        deleted_id = result.scalar_one_or_none()
 
         return deleted_id is not None

@@ -13,7 +13,6 @@ from src.infrastructure.database.album_track.model import AlbumTrackModel
 from src.infrastructure.database.track.mapper import TrackMapper
 from src.infrastructure.database.track.model import TrackModel
 
-
 class TrackRepository(ITrackRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -57,38 +56,29 @@ class TrackRepository(ITrackRepository):
             },
         ).returning(TrackModel)
 
-        try:
-            result = await self._session.execute(statement)
-            track_model = result.scalar_one()
+        result = await self._session.execute(statement)
+        track_model = result.scalar_one()
 
-            # Transitional compatibility for callers still using
-            # Track as an album-specific object.
-            if track.album_id is not None and track.position is not None:
-                association_statement = (
-                    pg_insert(AlbumTrackModel)
-                    .values(
-                        id=uuid4(),
-                        album_id=track.album_id,
-                        track_id=track_model.id,
-                        position=track.position,
-                        medium_position=1,
-                        track_number=str(track.position),
-                    )
-                    .on_conflict_do_nothing(
-                        index_elements=[
-                            AlbumTrackModel.album_id,
-                            AlbumTrackModel.position,
-                        ]
-                    )
+        if track.album_id is not None and track.position is not None:
+            association_statement = (
+                pg_insert(AlbumTrackModel)
+                .values(
+                    id=uuid4(),
+                    album_id=track.album_id,
+                    track_id=track_model.id,
+                    position=track.position,
+                    medium_position=1,
+                    track_number=str(track.position),
                 )
+                .on_conflict_do_nothing(
+                    index_elements=[
+                        AlbumTrackModel.album_id,
+                        AlbumTrackModel.position,
+                    ]
+                )
+            )
 
-                await self._session.execute(association_statement)
-
-            await self._session.commit()
-
-        except Exception:
-            await self._session.rollback()
-            raise
+            await self._session.execute(association_statement)
 
         saved_track = TrackMapper.to_entity(track_model)
 
@@ -111,53 +101,65 @@ class TrackRepository(ITrackRepository):
         if not unique_tracks_by_mbid:
             return []
 
-        saved_tracks_by_mbid: dict[str, Track] = {}
+        values = [
+            {
+                "id": track.id,
+                "mbid": track.mbid,
+                "title": track.title,
+                "duration_ms": track.duration_ms,
+                "average_score": track.average_score,
+                "review_count": track.review_count,
+                "metadata_updated_at": track.metadata_updated_at,
+            }
+            for track in unique_tracks_by_mbid.values()
+        ]
 
-        try:
-            for mbid, track in unique_tracks_by_mbid.items():
-                values = {
-                    "id": track.id,
-                    "mbid": track.mbid,
-                    "title": track.title,
-                    "duration_ms": track.duration_ms,
-                    "average_score": track.average_score,
-                    "review_count": track.review_count,
-                    "metadata_updated_at": track.metadata_updated_at,
-                }
+        insert_statement = pg_insert(TrackModel).values(values)
 
-                insert_statement = pg_insert(TrackModel).values(**values)
+        statement = (
+            insert_statement
+            .on_conflict_do_update(
+                index_elements=[TrackModel.mbid],
+                set_={
+                    "title": insert_statement.excluded.title,
+                    "duration_ms": insert_statement.excluded.duration_ms,
+                    "metadata_updated_at": (
+                        insert_statement.excluded.metadata_updated_at
+                    ),
+                },
+            )
+            .returning(TrackModel)
+        )
 
-                statement = (
-                    insert_statement
-                    .on_conflict_do_update(
-                        index_elements=[TrackModel.mbid],
-                        set_={
-                            "title": insert_statement.excluded.title,
-                            "duration_ms": (
-                                insert_statement.excluded.duration_ms
-                            ),
-                            "metadata_updated_at": (
-                                insert_statement.excluded.metadata_updated_at
-                            ),
-                        },
-                    )
-                    .returning(TrackModel)
-                )
+        result = await self._session.execute(statement)
+        saved_models = result.scalars().all()
+        saved_tracks_by_mbid = {
+            model.mbid: TrackMapper.to_entity(model)
+            for model in saved_models
+        }
 
-                result = await self._session.execute(statement)
-                saved_model = result.scalar_one()
+        missing_mbids = (
+            unique_tracks_by_mbid.keys() - saved_tracks_by_mbid.keys()
+        )
+        if missing_mbids:
+            raise RuntimeError(
+                "Track upsert did not return all requested recordings."
+            )
 
-                saved_tracks_by_mbid[mbid] = TrackMapper.to_entity(
-                    saved_model
-                )
+        return [
+            saved_tracks_by_mbid[mbid]
+            for mbid in unique_tracks_by_mbid
+        ]
 
-            await self._session.commit()
+    async def lock_by_id_for_update(self, track_id: UUID) -> bool:
+        statement = (
+            select(TrackModel.id)
+            .where(TrackModel.id == track_id)
+            .with_for_update()
+        )
 
-        except Exception:
-            await self._session.rollback()
-            raise
-
-        return list(saved_tracks_by_mbid.values())
+        result = await self._session.execute(statement)
+        return result.scalar_one_or_none() is not None
 
     async def get_by_id(self, track_id: UUID) -> Track | None:
         statement = select(TrackModel).where(
@@ -394,37 +396,41 @@ class TrackRepository(ITrackRepository):
                 "All tracks must belong to the album being synchronized."
             )
 
-        try:
-            lock_statement = (
-                select(AlbumModel.id)
-                .where(AlbumModel.id == album_id)
-                .with_for_update()
+        lock_statement = (
+            select(AlbumModel.id)
+            .where(AlbumModel.id == album_id)
+            .with_for_update()
+        )
+
+        lock_result = await self._session.execute(lock_statement)
+
+        if lock_result.scalar_one_or_none() is None:
+            raise ValueError(
+                f"Album {album_id} does not exist."
             )
 
-            lock_result = await self._session.execute(lock_statement)
+        unique_tracks: dict[str, Track] = {}
+        for track in tracks:
+            unique_tracks.setdefault(track.mbid, track)
 
-            if lock_result.scalar_one_or_none() is None:
-                raise ValueError(
-                    f"Album {album_id} does not exist."
-                )
+        track_ids_by_mbid: dict[str, UUID] = {}
 
-            unique_tracks = {
-                track.mbid: track
-                for track in tracks
-            }
+        if unique_tracks:
+            track_values = [
+                {
+                    "id": track.id,
+                    "mbid": track.mbid,
+                    "title": track.title,
+                    "duration_ms": track.duration_ms,
+                    "metadata_updated_at": track.metadata_updated_at,
+                }
+                for track in unique_tracks.values()
+            ]
 
-            track_ids_by_mbid = {}
-
-            for track in unique_tracks.values():
-                insert_statement = pg_insert(TrackModel).values(
-                    id=track.id,
-                    mbid=track.mbid,
-                    title=track.title,
-                    duration_ms=track.duration_ms,
-                    metadata_updated_at=track.metadata_updated_at,
-                )
-
-                statement = insert_statement.on_conflict_do_update(
+            insert_statement = pg_insert(TrackModel).values(track_values)
+            upsert_statement = (
+                insert_statement
+                .on_conflict_do_update(
                     index_elements=[TrackModel.mbid],
                     set_={
                         "title": insert_statement.excluded.title,
@@ -433,43 +439,44 @@ class TrackRepository(ITrackRepository):
                             insert_statement.excluded.metadata_updated_at
                         ),
                     },
-                ).returning(
-                    TrackModel.id,
-                    TrackModel.mbid,
                 )
-
-                result = await self._session.execute(statement)
-                track_id, mbid = result.one()
-
-                track_ids_by_mbid[mbid] = track_id
-
-            delete_statement = (
-                delete(AlbumTrackModel)
-                .where(AlbumTrackModel.album_id == album_id)
+                .returning(TrackModel.id, TrackModel.mbid)
             )
 
-            await self._session.execute(delete_statement)
+            result = await self._session.execute(upsert_statement)
+            track_ids_by_mbid = {
+                mbid: track_id
+                for track_id, mbid in result.all()
+            }
 
-            association_models = [
-                AlbumTrackModel(
-                    id=uuid4(),
-                    album_id=album_id,
-                    track_id=track_ids_by_mbid[track.mbid],
-                    position=track.position,
-                    medium_position=1,
-                    track_number=str(track.position),
+            missing_mbids = unique_tracks.keys() - track_ids_by_mbid.keys()
+            if missing_mbids:
+                raise RuntimeError(
+                    "Track synchronization did not return all recordings."
                 )
-                for track in tracks
-            ]
 
-            if association_models:
-                self._session.add_all(association_models)
+        delete_statement = (
+            delete(AlbumTrackModel)
+            .where(AlbumTrackModel.album_id == album_id)
+        )
 
-            await self._session.commit()
+        await self._session.execute(delete_statement)
 
-        except Exception:
-            await self._session.rollback()
-            raise
+        association_models = [
+            AlbumTrackModel(
+                id=uuid4(),
+                album_id=album_id,
+                track_id=track_ids_by_mbid[track.mbid],
+                position=track.position,
+                medium_position=1,
+                track_number=str(track.position),
+            )
+            for track in tracks
+        ]
+
+        if association_models:
+            self._session.add_all(association_models)
+            await self._session.flush()
 
     async def get_all(
         self,
@@ -564,7 +571,6 @@ class TrackRepository(ITrackRepository):
         )
 
         result = await self._session.execute(statement)
-        await self._session.commit()
 
         updated_model = result.scalar_one_or_none()
 
@@ -590,7 +596,6 @@ class TrackRepository(ITrackRepository):
             .returning(TrackModel)
         )
 
-        # The caller owns the transaction. Do not commit or roll back here.
         result = await self._session.execute(statement)
         updated_model = result.scalar_one_or_none()
 
@@ -606,12 +611,7 @@ class TrackRepository(ITrackRepository):
             .returning(TrackModel.id)
         )
 
-        try:
-            result = await self._session.execute(statement)
-            deleted_id = result.scalar_one_or_none()
-            await self._session.commit()
-        except Exception:
-            await self._session.rollback()
-            raise
+        result = await self._session.execute(statement)
+        deleted_id = result.scalar_one_or_none()
 
         return deleted_id is not None
