@@ -1,9 +1,12 @@
+import logging
+import time
 from dataclasses import dataclass
 from typing import Any
 from uuid import UUID
 
 from src.application.artist.services import ArtistService
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
+from src.application.musicbrainz_search import build_fielded_phrase_query
 from src.domain.album.entity import Album
 from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
@@ -15,6 +18,8 @@ from src.domain.album_track.repository import IAlbumTrackRepository
 from src.domain.artist.exceptions import ArtistNotFoundException
 from src.domain.track.entity import Track
 from src.domain.track.repository import ITrackRepository
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -710,28 +715,86 @@ class AlbumService:
 
         return total_tracks
 
+    async def search_local_albums(self, query: str) -> list[dict]:
+        started_at = time.perf_counter()
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
+
+        local_albums = await self._album_repository.search_local(
+            normalized_query,
+            limit=25,
+        )
+
+        logger.info(
+            "Catalog local search completed entity=release-group result_count=%d total_ms=%.1f",
+            len(local_albums),
+            (time.perf_counter() - started_at) * 1_000,
+        )
+
+        return [
+            {
+                "mbid": album.mbid,
+                "title": album.title,
+                "artist_name": artist_name,
+                "artist_mbid": artist_mbid,
+                "release_date": album.release_date,
+                "total_tracks": album.total_tracks,
+                "average_score": (
+                    float(album.average_score)
+                    if album.average_score is not None
+                    else None
+                ),
+                "review_count": album.review_count,
+            }
+            for album, artist_name, artist_mbid in local_albums
+        ]
+
+
     async def search_albums(self, query: str) -> list[dict]:
-        normalized_query = query.strip()
+        normalized_query = " ".join(query.split())
 
         if not normalized_query:
             return []
 
+        fielded_query = build_fielded_phrase_query(
+            normalized_query,
+            fields=("releasegroup", "artist", "artistname"),
+        )
+        search_query = (
+            f"primarytype:album AND status:official AND ({fielded_query})"
+        )
+
+        started_at = time.perf_counter()
         mbz_results = await self._musicbrainz_client.search(
-            query=normalized_query,
+            query=search_query,
             entity_type="release-group",
             limit=25,
         )
 
         if not mbz_results:
+            logger.info(
+                "Catalog search completed entity=release-group result_count=0 total_ms=%.1f",
+                (time.perf_counter() - started_at) * 1_000,
+            )
             return []
 
         mbids = [
             item["id"]
             for item in mbz_results
-            if isinstance(item, dict) and item.get("id")
+            if (
+                isinstance(item, dict)
+                and item.get("id")
+                and isinstance(item.get("primary-type"), str)
+                and item["primary-type"].casefold() == "album"
+            )
         ]
 
         if not mbids:
+            logger.info(
+                "Catalog search completed entity=release-group result_count=0 total_ms=%.1f",
+                (time.perf_counter() - started_at) * 1_000,
+            )
             return []
 
         local_albums = await self._album_repository.get_by_mbids(mbids)
@@ -749,8 +812,14 @@ class AlbumService:
 
             mbid = item.get("id")
             title = item.get("title")
+            primary_type = item.get("primary-type")
 
-            if not isinstance(mbid, str) or not isinstance(title, str):
+            if (
+                not isinstance(mbid, str)
+                or not isinstance(title, str)
+                or not isinstance(primary_type, str)
+                or primary_type.casefold() != "album"
+            ):
                 continue
 
             try:
@@ -805,6 +874,26 @@ class AlbumService:
                     else 0
                 ),
             })
+
+        exact_matches = [
+            result
+            for result in results
+            if (
+                normalized_query.casefold() in result["title"].casefold()
+                or normalized_query.casefold()
+                in (result["artist_name"] or "").casefold()
+            )
+        ]
+        if exact_matches:
+            results = exact_matches
+
+        logger.info(
+            "Catalog search completed entity=release-group result_count=%d "
+            "total_ms=%.1f exact_match_filter=%s",
+            len(results),
+            (time.perf_counter() - started_at) * 1_000,
+            bool(exact_matches),
+        )
 
         return results
 

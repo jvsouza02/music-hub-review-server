@@ -1,8 +1,15 @@
+import logging
+import time
+from uuid import UUID
+
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
+from src.application.musicbrainz_search import build_fielded_phrase_query
 from src.domain.artist.entity import Artist
 from src.domain.artist.exceptions import ArtistNotFoundException
 from src.domain.artist.repository import IArtistRepository
-from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
-from uuid import UUID
+
+logger = logging.getLogger(__name__)
+
 
 class ArtistService:
     def __init__(
@@ -82,19 +89,63 @@ class ArtistService:
         return updated_artist or refreshed_artist
 
 
+    async def search_local_artists(self, query: str) -> list[dict]:
+        started_at = time.perf_counter()
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
+
+        artists = await self._artist_repository.search_local(
+            normalized_query,
+            limit=25,
+        )
+
+        logger.info(
+            "Catalog local search completed entity=artist result_count=%d total_ms=%.1f",
+            len(artists),
+            (time.perf_counter() - started_at) * 1_000,
+        )
+
+        return [
+            {
+                "mbid": artist.mbid,
+                "name": artist.name,
+                "disambiguation": artist.disambiguation,
+                "country": artist.country,
+                "average_score": (
+                    float(artist.average_score)
+                    if artist.average_score is not None
+                    else None
+                ),
+                "review_count": artist.review_count,
+            }
+            for artist in artists
+        ]
+
+
     async def search_artists(self, query: str) -> list[dict]:
-        normalized_query = query.strip()
+        normalized_query = " ".join(query.split())
 
         if not normalized_query:
             return []
 
+        search_query = build_fielded_phrase_query(
+            normalized_query,
+            fields=("artist", "alias", "sortname"),
+        )
+
+        started_at = time.perf_counter()
         mbz_results = await self._musicbrainz_client.search(
-            query=normalized_query,
+            query=search_query,
             entity_type="artist",
             limit=25
         )
 
         if not mbz_results:
+            logger.info(
+                "Catalog search completed entity=artist result_count=0 total_ms=%.1f",
+                (time.perf_counter() - started_at) * 1_000,
+            )
             return []
 
         mbids = [
@@ -104,6 +155,10 @@ class ArtistService:
         ]
 
         if not mbids:
+            logger.info(
+                "Catalog search completed entity=artist result_count=0 total_ms=%.1f",
+                (time.perf_counter() - started_at) * 1_000,
+            )
             return []
 
         local_artists = await self._artist_repository.get_by_mbids(mbids)
@@ -140,6 +195,22 @@ class ArtistService:
                     else 0
                 ),
             })
+
+        exact_matches = [
+            result
+            for result in results
+            if normalized_query.casefold() in result["name"].casefold()
+        ]
+        if exact_matches:
+            results = exact_matches
+
+        logger.info(
+            "Catalog search completed entity=artist result_count=%d "
+            "total_ms=%.1f exact_match_filter=%s",
+            len(results),
+            (time.perf_counter() - started_at) * 1_000,
+            bool(exact_matches),
+        )
 
         return results
 

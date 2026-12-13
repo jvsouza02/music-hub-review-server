@@ -47,6 +47,16 @@ class IAlbumRepository(ABC):
     ) -> list[Album]:
         ...
 
+
+    @abstractmethod
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[tuple[Album, str, str]]:
+        """Return albums with their artist name and MusicBrainz ID."""
+        ...
+
     @abstractmethod
     async def get_all(
         self,

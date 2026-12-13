@@ -1,9 +1,16 @@
-from src.domain.track.repository import ITrackRepository
+import logging
+import time
+from typing import Any
+from uuid import UUID
+
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
+from src.application.musicbrainz_search import build_fielded_phrase_query
 from src.domain.track.entity import Track
 from src.domain.track.exceptions import TrackNotFoundException
-from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
-from uuid import UUID
-from typing import Any
+from src.domain.track.repository import ITrackRepository
+
+logger = logging.getLogger(__name__)
+
 
 class TrackService():
     def __init__(
@@ -110,9 +117,52 @@ class TrackService():
         }
 
 
-    async def search_tracks(self, query: str) -> list[dict]:
-        smart_query = self._build_smart_query(query)
+    async def search_local_tracks(self, query: str) -> list[dict]:
+        started_at = time.perf_counter()
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
 
+        local_tracks = await self._track_repository.search_local(
+            normalized_query,
+            limit=25,
+        )
+
+        logger.info(
+            "Catalog local search completed entity=recording result_count=%d total_ms=%.1f",
+            len(local_tracks),
+            (time.perf_counter() - started_at) * 1_000,
+        )
+
+        return [
+            {
+                "mbid": track.mbid,
+                "title": track.title,
+                "artist_name": artist_name,
+                "album_title": album_title,
+                "album_mbid": album_mbid,
+                "average_score": (
+                    float(track.average_score)
+                    if track.average_score is not None
+                    else None
+                ),
+                "review_count": track.review_count,
+            }
+            for track, album_mbid, album_title, artist_name in local_tracks
+        ]
+
+
+    async def search_tracks(self, query: str) -> list[dict]:
+        normalized_query = " ".join(query.split())
+        smart_query = self._build_smart_query(normalized_query)
+
+        if not smart_query:
+            logger.info(
+                "Catalog search completed entity=recording result_count=0 total_ms=0.0 reason=empty_query"
+            )
+            return []
+
+        started_at = time.perf_counter()
         mbz_results = await self._musicbrainz_client.search(
             query=smart_query,
             entity_type="recording",
@@ -120,6 +170,10 @@ class TrackService():
         )
 
         if not mbz_results:
+            logger.info(
+                "Catalog search completed entity=recording result_count=0 total_ms=%.1f",
+                (time.perf_counter() - started_at) * 1_000,
+            )
             return []
 
         mbids = [item["id"] for item in mbz_results]
@@ -184,6 +238,28 @@ class TrackService():
                 ),
             })
 
+        exact_matches = [
+            result
+            for result in results
+            if any(
+                normalized_query.casefold() in value.casefold()
+                for value in (
+                    result["title"] or "",
+                    result["artist_name"] or "",
+                )
+            )
+        ]
+        if exact_matches:
+            results = exact_matches
+
+        logger.info(
+            "Catalog search completed entity=recording result_count=%d "
+            "total_ms=%.1f exact_match_filter=%s",
+            len(results),
+            (time.perf_counter() - started_at) * 1_000,
+            bool(exact_matches),
+        )
+
         return results
 
 
@@ -221,21 +297,15 @@ class TrackService():
 
 
     def _build_smart_query(self, user_query: str) -> str:
-        clean_query = "".join(c for c in user_query if c.isalnum() or c.isspace()).strip()
-        terms = clean_query.split()
-        
-        if not terms:
+        normalized_query = " ".join(user_query.split())
+
+        if not any(character.isalnum() for character in normalized_query):
             return ""
 
-        conditions = []
-        for term in terms:
-            conditions.append(f"(recording:{term} OR artist:{term} OR release:{term})")
-        
-        flexible_query = " AND ".join(conditions)
-
-        exact_boost = f'recording:"{clean_query}"^2'
-
-        return f"({exact_boost}) OR ({flexible_query})"
+        return build_fielded_phrase_query(
+            normalized_query,
+            fields=("recording", "artistname", "artist", "release"),
+        )
 
 
     @staticmethod

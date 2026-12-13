@@ -2,7 +2,7 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -12,6 +12,8 @@ from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album_track.model import AlbumTrackModel
 from src.infrastructure.database.track.mapper import TrackMapper
 from src.infrastructure.database.track.model import TrackModel
+from src.infrastructure.database.artist.model import ArtistModel
+from src.infrastructure.database.search_utils import escape_like_query
 
 class TrackRepository(ITrackRepository):
     def __init__(self, session: AsyncSession):
@@ -477,6 +479,114 @@ class TrackRepository(ITrackRepository):
         if association_models:
             self._session.add_all(association_models)
             await self._session.flush()
+
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[tuple[Track, str | None, str | None, str]]:
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
+
+        escaped_query = escape_like_query(normalized_query)
+        pattern = f"%{escaped_query}%"
+        prefix_pattern = f"{escape_like_query(normalized_query.casefold())}%"
+        normalized_casefold = normalized_query.lower()
+
+        ranked_associations = (
+            select(
+                AlbumTrackModel.track_id.label("track_id"),
+                AlbumTrackModel.album_id.label("album_id"),
+                AlbumTrackModel.position.label("position"),
+                AlbumModel.mbid.label("album_mbid"),
+                AlbumModel.title.label("album_title"),
+                ArtistModel.name.label("artist_name"),
+                func.row_number()
+                .over(
+                    partition_by=AlbumTrackModel.track_id,
+                    order_by=(
+                        AlbumModel.release_date.asc().nulls_last(),
+                        AlbumModel.mbid.asc(),
+                        AlbumTrackModel.position.asc(),
+                    ),
+                )
+                .label("association_rank"),
+            )
+            .join(TrackModel, TrackModel.id == AlbumTrackModel.track_id)
+            .join(AlbumModel, AlbumModel.id == AlbumTrackModel.album_id)
+            .join(ArtistModel, ArtistModel.id == AlbumModel.artist_id)
+            .where(
+                or_(
+                    TrackModel.title.ilike(pattern, escape="\\"),
+                    ArtistModel.name.ilike(pattern, escape="\\"),
+                )
+            )
+            .subquery()
+        )
+
+        statement = (
+            select(
+                TrackModel,
+                ranked_associations.c.album_mbid,
+                ranked_associations.c.album_title,
+                ranked_associations.c.artist_name,
+                ranked_associations.c.album_id,
+                ranked_associations.c.position,
+            )
+            .outerjoin(
+                ranked_associations,
+                (ranked_associations.c.track_id == TrackModel.id)
+                & (ranked_associations.c.association_rank == 1),
+            )
+            .where(
+                or_(
+                    TrackModel.title.ilike(pattern, escape="\\"),
+                    ranked_associations.c.artist_name.ilike(pattern, escape="\\"),
+                )
+            )
+            .order_by(
+                case(
+                    (func.lower(TrackModel.title) == normalized_casefold, 0),
+                    (func.lower(ranked_associations.c.artist_name) == normalized_casefold, 1),
+                    else_=2,
+                ),
+                case(
+                    (func.lower(TrackModel.title).like(prefix_pattern, escape="\\"), 0),
+                    else_=1,
+                ),
+                TrackModel.title.asc(),
+                TrackModel.mbid.asc(),
+            )
+            .limit(limit)
+        )
+
+        result = await self._session.execute(statement)
+        records = []
+
+        for (
+            track_model,
+            album_mbid,
+            album_title,
+            artist_name,
+            album_id,
+            position,
+        ) in result.all():
+            track = (
+                self._contextualize(track_model, album_id, position)
+                if album_id is not None and position is not None
+                else TrackMapper.to_entity(track_model)
+            )
+            records.append(
+                (
+                    track,
+                    album_mbid,
+                    album_title,
+                    artist_name or "Unknown Artist",
+                )
+            )
+
+        return records
 
     async def get_all(
         self,

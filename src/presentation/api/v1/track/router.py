@@ -9,6 +9,18 @@ track_router = APIRouter(prefix="/tracks", tags=["Track"])
 
 
 @track_router.get(
+        "/search/local",
+        response_model=list[TrackSearchResult],
+        status_code=status.HTTP_200_OK,
+        operation_id="searchLocalTracks",
+)
+async def search_local_track(
+    track_service: Annotated[TrackService, Depends(get_track_service)],
+    query: Annotated[str, Query(min_length=1, max_length=100)],
+) -> list[dict]:
+    return await track_service.search_local_tracks(query)
+
+@track_router.get(
         "/search",
         response_model=list[TrackSearchResult],
         status_code=status.HTTP_200_OK,
@@ -16,7 +28,7 @@ track_router = APIRouter(prefix="/tracks", tags=["Track"])
 )
 async def search_track(
     track_service: Annotated[TrackService, Depends(get_track_service)],
-    query: Annotated[str, Query()]
+    query: Annotated[str, Query(min_length=1, max_length=100)]
 ) -> list[dict]:
     return await track_service.search_tracks(query)
 

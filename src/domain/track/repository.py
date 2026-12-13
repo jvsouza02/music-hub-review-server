@@ -66,6 +66,16 @@ class ITrackRepository(ABC):
     ) -> None:
         ...
 
+
+    @abstractmethod
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[tuple[Track, str | None, str | None, str]]:
+        """Return locally known tracks with optional album and artist context."""
+        ...
+
     @abstractmethod
     async def get_all(
         self,

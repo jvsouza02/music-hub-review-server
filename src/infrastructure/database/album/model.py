@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     UniqueConstraint,
@@ -23,6 +24,12 @@ class AlbumModel(Base):
         UniqueConstraint(
             "release_mbid",
             name="uq_albums_release_mbid",
+        ),
+        Index(
+            "ix_albums_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
         ),
     )
 

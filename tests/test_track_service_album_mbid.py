@@ -41,8 +41,10 @@ class FakeMusicBrainzClient:
     def __init__(self):
         self.search_results = []
         self.recordings = {}
+        self.search_calls = []
 
     async def search(self, **kwargs):
+        self.search_calls.append(kwargs)
         return self.search_results
 
     async def get_recording(self, mbid, inc=None):
@@ -206,6 +208,43 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(result["album_mbid"], release_group_mbid)
         self.assertNotEqual(result["album_mbid"], release_mbid)
+
+
+    async def test_blank_search_does_not_call_musicbrainz(self):
+        result = await self.service.search_tracks("   !!!   ")
+
+        self.assertEqual(result, [])
+        self.assertEqual(self.musicbrainz.search_calls, [])
+
+    async def test_track_search_normalizes_repeated_whitespace(self):
+        single_space_query = self.service._build_smart_query("In the End")
+        repeated_space_query = self.service._build_smart_query("  In   the    End  ")
+
+        self.assertEqual(single_space_query, repeated_space_query)
+        self.assertIn('recording:"In the End"', single_space_query)
+        self.assertIn('artistname:"In the End"', single_space_query)
+
+    async def test_track_search_prefers_exact_artist_matches(self):
+        matching_mbid = str(uuid4())
+        unrelated_mbid = str(uuid4())
+        self.musicbrainz.search_results = [
+            {
+                "id": unrelated_mbid,
+                "title": "The Summoning (Cover)",
+                "artist-credit": [{"name": "Anthony Vincent"}],
+                "releases": [{"title": "Pompeii"}],
+            },
+            {
+                "id": matching_mbid,
+                "title": "The Summoning",
+                "artist-credit": [{"name": "Sleep Token"}],
+                "releases": [{"title": "Take Me Back to Eden"}],
+            },
+        ]
+
+        results = await self.service.search_tracks("Sleep Token")
+
+        self.assertEqual([item["mbid"] for item in results], [matching_mbid])
 
     async def test_track_search_does_not_mislabel_release_mbid_as_release_group(self):
         track_mbid = str(uuid4())

@@ -1,13 +1,16 @@
 import asyncio
 import json
 import logging
+import time
 
 import httpx
+from redis.exceptions import RedisError
 
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.music.exceptions import MusicCatalogUnavailableException
 from src.infrastructure.cache.redis_client import RedisClient
 
+from .cache import SimpleTTLCache
 from .circuit_breaker import CircuitBreaker, CircuitOpenError
 from .http_fetcher import MusicBrainzFetcher
 from .token_bucket import TokenBucket
@@ -60,7 +63,12 @@ class MusicBrainzClient(IMusicBrainzClient):
         self._inflight: dict[str, asyncio.Future] = {}
         self._inflight_lock = asyncio.Lock()
 
-        self._redis = RedisClient()._client
+        self._redis = RedisClient(
+            socket_connect_timeout=0.75,
+            socket_timeout=0.75,
+        )
+        self._local_cache = SimpleTTLCache(max_size=500)
+        self._local_cache_ttl = 60
 
     async def aclose(self) -> None:
         try:
@@ -99,7 +107,13 @@ class MusicBrainzClient(IMusicBrainzClient):
         endpoint: str,
         params: dict | None,
     ) -> str:
-        params_str = str(sorted(params.items())) if params else ""
+        normalized_params = dict(params or {})
+        query = normalized_params.get("query")
+
+        if isinstance(query, str):
+            normalized_params["query"] = " ".join(query.split())
+
+        params_str = str(sorted(normalized_params.items())) if normalized_params else ""
         return f"{endpoint}:{params_str}"
 
     async def _get(
@@ -109,14 +123,50 @@ class MusicBrainzClient(IMusicBrainzClient):
         ttl_seconds: int = 86400,
     ):
         cache_key = f"mbz:{self._cache_key(endpoint, params)}"
+        started_at = time.perf_counter()
 
-        cached_data = await self._redis.get(cache_key)
+        local_cached_data = self._local_cache.get(
+            cache_key,
+            ttl=self._local_cache_ttl,
+        )
+
+        if local_cached_data is not ...:
+            logger.debug("MusicBrainz cache HIT layer=memory endpoint=%s", endpoint)
+            return local_cached_data
+
+        cached_data = None
+
+        try:
+            cached_data = await self._redis.get(cache_key)
+        except RedisError:
+            logger.warning(
+                "MusicBrainz Redis cache read failed; bypassing cache for endpoint=%s.",
+                endpoint,
+                exc_info=True,
+            )
 
         if cached_data:
-            logger.debug("Cache HIT para %s", cache_key)
-            return json.loads(cached_data)
+            try:
+                parsed_data = json.loads(cached_data)
+            except json.JSONDecodeError:
+                logger.warning(
+                    "MusicBrainz Redis cache contained invalid JSON; ignoring endpoint=%s.",
+                    endpoint,
+                )
+                try:
+                    await self._redis.delete(cache_key)
+                except RedisError:
+                    logger.debug("Unable to delete invalid MusicBrainz cache entry.", exc_info=True)
+            else:
+                self._local_cache.set(
+                    cache_key,
+                    parsed_data,
+                    ttl=min(ttl_seconds, self._local_cache_ttl),
+                )
+                logger.debug("MusicBrainz cache HIT layer=redis endpoint=%s", endpoint)
+                return parsed_data
 
-        logger.debug("Cache MISS para %s", cache_key)
+        logger.debug("MusicBrainz cache MISS endpoint=%s", endpoint)
 
         async with self._inflight_lock:
             future = self._inflight.get(cache_key)
@@ -140,12 +190,33 @@ class MusicBrainzClient(IMusicBrainzClient):
                 params,
             )
 
-            if data:
-                await self._redis.setex(
+            if data is not None:
+                self._local_cache.set(
                     cache_key,
-                    ttl_seconds,
-                    json.dumps(data),
+                    data,
+                    ttl=min(ttl_seconds, self._local_cache_ttl),
                 )
+
+                try:
+                    await self._redis.set(
+                        cache_key,
+                        json.dumps(data),
+                        ttl=ttl_seconds,
+                    )
+                except RedisError:
+                    logger.warning(
+                        "MusicBrainz Redis cache write failed; returning upstream data for endpoint=%s.",
+                        endpoint,
+                        exc_info=True,
+                    )
+
+            elapsed_ms = (time.perf_counter() - started_at) * 1_000
+            logger.info(
+                "MusicBrainz cache miss completed endpoint=%s elapsed_ms=%.1f result_present=%s",
+                endpoint,
+                elapsed_ms,
+                data is not None,
+            )
 
             future.set_result(data)
 

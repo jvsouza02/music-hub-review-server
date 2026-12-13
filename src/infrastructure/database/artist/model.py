@@ -1,5 +1,5 @@
 from uuid import UUID
-from sqlalchemy import String, DateTime, func, Numeric
+from sqlalchemy import DateTime, Index, Numeric, String, func
 from decimal import Decimal
 from sqlalchemy.orm import Mapped, mapped_column
 from src.infrastructure.database.base import Base
@@ -7,6 +7,15 @@ from datetime import datetime
 
 class ArtistModel(Base):
     __tablename__ = "artists"
+
+    __table_args__ = (
+        Index(
+            "ix_artists_name_trgm",
+            "name",
+            postgresql_using="gin",
+            postgresql_ops={"name": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(
         primary_key=True,

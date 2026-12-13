@@ -2,13 +2,14 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.artist.entity import Artist
 from src.domain.artist.repository import IArtistRepository
 from src.infrastructure.database.artist.mapper import ArtistMapper
 from src.infrastructure.database.artist.model import ArtistModel
+from src.infrastructure.database.search_utils import escape_like_query
 
 class ArtistRepository(IArtistRepository):
     def __init__(self, session: AsyncSession):
@@ -95,6 +96,43 @@ class ArtistRepository(IArtistRepository):
         return [
             ArtistMapper.to_entity(artist_model)
             for artist_model in result.scalars().all()
+        ]
+
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[Artist]:
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
+
+        escaped_query = escape_like_query(normalized_query)
+        pattern = f"%{escaped_query}%"
+        prefix_pattern = f"{escape_like_query(normalized_query.casefold())}%"
+        normalized_casefold = normalized_query.lower()
+
+        statement = (
+            select(ArtistModel)
+            .where(ArtistModel.name.ilike(pattern, escape="\\"))
+            .order_by(
+                case(
+                    (func.lower(ArtistModel.name) == normalized_casefold, 0),
+                    else_=1,
+                ),
+                case(
+                    (func.lower(ArtistModel.name).like(prefix_pattern, escape="\\"), 0),
+                    else_=1,
+                ),
+                ArtistModel.name.asc(),
+            )
+            .limit(limit)
+        )
+
+        result = await self._session.execute(statement)
+        return [
+            ArtistMapper.to_entity(model)
+            for model in result.scalars().all()
         ]
 
     async def get_all(

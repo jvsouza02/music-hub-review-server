@@ -22,6 +22,15 @@ class IArtistRepository(ABC):
     async def get_by_mbids(self, artist_mbids: list[str]) -> list[Artist]:
         ...
 
+
+    @abstractmethod
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[Artist]:
+        ...
+
     @abstractmethod
     async def get_all(self) -> list[Artist]:
         ...

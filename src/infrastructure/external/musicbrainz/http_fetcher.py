@@ -1,11 +1,9 @@
 import logging
-
-import httpx
-import logging
 import math
-
+import random
 from datetime import datetime, timezone
 from email.utils import parsedate_to_datetime
+from time import perf_counter
 
 import httpx
 
@@ -92,18 +90,35 @@ def _retry_wait(retry_state) -> float:
     if not isinstance(exception, httpx.HTTPStatusError):
         return fallback_delay
 
+    response = exception.response
     retry_after = _parse_retry_after(
-        exception.response.headers.get("Retry-After")
+        response.headers.get("Retry-After")
     )
 
     if retry_after is None:
         return fallback_delay
 
-    delay = max(retry_after, fallback_delay)
+    # Retry-After is a minimum. Add a small positive jitter so multiple
+    # clients receiving the same server delay do not retry in lockstep.
+    base_delay = max(retry_after, fallback_delay)
+    jitter_limit = min(1.0, max(0.1, base_delay * 0.1))
+    jitter = random.uniform(0.0, jitter_limit)
+    delay = base_delay + jitter
+
+    endpoint = exception.request.url.path.rsplit("/", 1)[-1]
+    rate_limit_zone = response.headers.get("X-RateLimit-Zone") or "not-provided"
 
     logger.info(
-        "MusicBrainz requested retry after %.2f seconds.",
+        "MusicBrainz retry scheduled endpoint=%s attempt=%d status=%d "
+        "zone=%s retry_after_s=%.2f backoff_s=%.2f jitter_s=%.2f wait_s=%.2f",
+        endpoint,
+        retry_state.attempt_number,
+        response.status_code,
+        rate_limit_zone,
         retry_after,
+        fallback_delay,
+        jitter,
+        delay,
     )
 
     return delay
@@ -137,19 +152,56 @@ class MusicBrainzFetcher:
         reraise=True,
     )
     async def fetch(self, endpoint: str, params: dict | None = None) -> dict | None:
+        queue_started = perf_counter()
         await self._bucket.acquire()
+        queue_wait_ms = (perf_counter() - queue_started) * 1_000
 
         query = {"fmt": "json", **(params or {})}
         url = f"{self.base_url}/{endpoint}"
 
-        logger.info(f"MusicBrainz GET {url}")
-        response = await self._client.get(url, params=query)
+        request_started = perf_counter()
+        try:
+            response = await self._client.get(url, params=query)
+        except Exception:
+            request_ms = (perf_counter() - request_started) * 1_000
+            logger.warning(
+                "MusicBrainz request failed endpoint=%s queue_wait_ms=%.1f request_ms=%.1f",
+                endpoint,
+                queue_wait_ms,
+                request_ms,
+                exc_info=True,
+            )
+            raise
+
+        request_ms = (perf_counter() - request_started) * 1_000
+        rate_limit_zone = response.headers.get("X-RateLimit-Zone") or "not-provided"
+        logger.info(
+            "MusicBrainz request endpoint=%s status=%d queue_wait_ms=%.1f "
+            "request_ms=%.1f rate_limit_zone=%s",
+            endpoint,
+            response.status_code,
+            queue_wait_ms,
+            request_ms,
+            rate_limit_zone,
+        )
 
         if response.status_code == 404:
             return None
 
-        if response.status_code >= 500:
-            logger.warning(f"MusicBrainz {response.status_code} in {endpoint}")
+        if response.status_code in {429, 503}:
+            logger.warning(
+                "MusicBrainz %s in %s rate_limit_zone=%s retry_after=%s "
+                "rate_limit_limit=%s rate_limit_remaining=%s rate_limit_reset=%s",
+                response.status_code,
+                endpoint,
+                rate_limit_zone,
+                response.headers.get("Retry-After") or "not-provided",
+                response.headers.get("X-RateLimit-Limit") or "not-provided",
+                response.headers.get("X-RateLimit-Remaining") or "not-provided",
+                response.headers.get("X-RateLimit-Reset") or "not-provided",
+            )
+        elif response.status_code >= 500:
+            logger.warning("MusicBrainz %s in %s", response.status_code, endpoint)
 
         response.raise_for_status()
         return response.json()

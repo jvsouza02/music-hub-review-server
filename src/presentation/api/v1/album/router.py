@@ -23,6 +23,19 @@ album_router = APIRouter(prefix="/albums", tags=["Album"])
 
 
 @album_router.get(
+    "/search/local",
+    response_model=list[AlbumSearchResult],
+    status_code=status.HTTP_200_OK,
+    operation_id="searchLocalAlbums",
+)
+async def search_local_albums(
+    album_service: Annotated[AlbumService, Depends(get_album_service)],
+    query: Annotated[str, Query(min_length=1, max_length=100)],
+) -> list[dict]:
+    return await album_service.search_local_albums(query)
+
+
+@album_router.get(
     "/search",
     response_model=list[AlbumSearchResult],
     status_code=status.HTTP_200_OK,

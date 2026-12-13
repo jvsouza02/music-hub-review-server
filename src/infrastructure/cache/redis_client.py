@@ -1,11 +1,27 @@
 from typing import Any
+
 from redis.asyncio import Redis
+
 from src.core.config import settings
 
 
 class RedisClient:
-    def __init__(self, url: str = settings.REDIS_URL):
-        self._client = Redis.from_url(url, decode_responses=True)
+    def __init__(
+        self,
+        url: str = settings.REDIS_URL,
+        *,
+        socket_connect_timeout: float | None = None,
+        socket_timeout: float | None = None,
+    ):
+        client_options: dict[str, Any] = {"decode_responses": True}
+
+        if socket_connect_timeout is not None:
+            client_options["socket_connect_timeout"] = socket_connect_timeout
+
+        if socket_timeout is not None:
+            client_options["socket_timeout"] = socket_timeout
+
+        self._client = Redis.from_url(url, **client_options)
 
     async def get(self, key: str) -> str | None:
         return await self._client.get(key)

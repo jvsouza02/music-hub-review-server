@@ -1,6 +1,7 @@
 import asyncio
 import unittest
 
+from src.infrastructure.external.musicbrainz.cache import SimpleTTLCache
 from src.infrastructure.external.musicbrainz.client import MusicBrainzClient
 
 
@@ -11,7 +12,7 @@ class FakeRedis:
     async def get(self, key):
         return self.values.get(key)
 
-    async def setex(self, key, ttl, value):
+    async def set(self, key, value, ttl=3600):
         self.values[key] = value
 
 
@@ -43,6 +44,8 @@ class MusicBrainzReleaseBrowseTests(unittest.IsolatedAsyncioTestCase):
         client._breaker = FakeBreaker()
         client._inflight = {}
         client._inflight_lock = asyncio.Lock()
+        client._local_cache = SimpleTTLCache(max_size=100)
+        client._local_cache_ttl = 60
 
         return client
 

@@ -5,6 +5,7 @@ from uuid import UUID
 from sqlalchemy import (
     DateTime,
     ForeignKey,
+    Index,
     Numeric,
     String,
     func,
@@ -17,6 +18,15 @@ from src.infrastructure.database.base import Base
 
 class TrackModel(Base):
     __tablename__ = "tracks"
+
+    __table_args__ = (
+        Index(
+            "ix_tracks_title_trgm",
+            "title",
+            postgresql_using="gin",
+            postgresql_ops={"title": "gin_trgm_ops"},
+        ),
+    )
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
 

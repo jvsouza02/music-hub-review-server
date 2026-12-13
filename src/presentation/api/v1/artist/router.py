@@ -27,6 +27,19 @@ artist_router = APIRouter(prefix="/artists", tags=["Artist"])
 
 
 @artist_router.get(
+    "/search/local",
+    response_model=list[ArtistSearchResult],
+    status_code=status.HTTP_200_OK,
+    operation_id="searchLocalArtists",
+)
+async def search_local_artists(
+    artist_service: Annotated[ArtistService, Depends(get_artist_service)],
+    query: Annotated[str, Query(min_length=1, max_length=100)],
+) -> list[dict]:
+    return await artist_service.search_local_artists(query)
+
+
+@artist_router.get(
     "/search",
     response_model=list[ArtistSearchResult],
     status_code=status.HTTP_200_OK,

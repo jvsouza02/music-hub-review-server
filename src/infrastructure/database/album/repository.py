@@ -2,13 +2,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID
 
-from sqlalchemy import delete, select, update
+from sqlalchemy import case, delete, func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.album.entity import Album
 from src.domain.album.repository import IAlbumRepository
 from src.infrastructure.database.album.mapper import AlbumMapper
 from src.infrastructure.database.album.model import AlbumModel
+from src.infrastructure.database.artist.model import ArtistModel
+from src.infrastructure.database.search_utils import escape_like_query
 
 class AlbumRepository(IAlbumRepository):
     def __init__(self, session: AsyncSession):
@@ -170,6 +172,50 @@ class AlbumRepository(IAlbumRepository):
         return [
             AlbumMapper.to_entity(album_model)
             for album_model in result.scalars().all()
+        ]
+
+    async def search_local(
+        self,
+        query: str,
+        limit: int = 25,
+    ) -> list[tuple[Album, str, str]]:
+        normalized_query = " ".join(query.split())
+        if not normalized_query:
+            return []
+
+        escaped_query = escape_like_query(normalized_query)
+        pattern = f"%{escaped_query}%"
+        prefix_pattern = f"{escape_like_query(normalized_query.casefold())}%"
+        normalized_casefold = normalized_query.lower()
+
+        statement = (
+            select(AlbumModel, ArtistModel.name, ArtistModel.mbid)
+            .join(ArtistModel, ArtistModel.id == AlbumModel.artist_id)
+            .where(
+                or_(
+                    AlbumModel.title.ilike(pattern, escape="\\"),
+                    ArtistModel.name.ilike(pattern, escape="\\"),
+                )
+            )
+            .order_by(
+                case(
+                    (func.lower(AlbumModel.title) == normalized_casefold, 0),
+                    else_=1,
+                ),
+                case(
+                    (func.lower(AlbumModel.title).like(prefix_pattern, escape="\\"), 0),
+                    else_=1,
+                ),
+                AlbumModel.title.asc(),
+                AlbumModel.mbid.asc(),
+            )
+            .limit(limit)
+        )
+
+        result = await self._session.execute(statement)
+        return [
+            (AlbumMapper.to_entity(album_model), artist_name, artist_mbid)
+            for album_model, artist_name, artist_mbid in result.all()
         ]
 
     async def get_all(
