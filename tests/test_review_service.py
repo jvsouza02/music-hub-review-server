@@ -452,6 +452,46 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         self.review_repository.delete.assert_awaited_once_with(self.review_id)
 
 
+    async def test_get_review_by_user_and_track_delegates_to_repository(self):
+        self.review_repository.get_by_user_and_track.return_value = self.review
+
+        result = await self.service.get_review_by_user_and_track(
+            self.owner_id,
+            self.track_id,
+        )
+
+        self.assertIs(result, self.review)
+        self.review_repository.get_by_user_and_track.assert_awaited_once_with(
+            self.owner_id,
+            self.track_id,
+        )
+
+    async def test_update_can_explicitly_clear_review_body(self):
+        updated_review = SimpleNamespace(
+            user_id=self.owner_id,
+            track_id=self.track_id,
+            score=SimpleNamespace(value=4.5),
+            body=None,
+        )
+        self.review_repository.get_by_id.return_value = self.review
+        self.review_repository.update.return_value = updated_review
+
+        result = await self.service.update_review(
+            review_id=self.review_id,
+            current_user_id=self.owner_id,
+            new_body=None,
+            update_body=True,
+        )
+
+        self.assertEqual(result, (updated_review, 4.5))
+        self.review_repository.update.assert_awaited_once_with(
+            self.review_id,
+            {"is_edited": True, "body": None},
+        )
+        self.aggregation_orchestrator.lock_scope_for_track.assert_not_awaited()
+        self.run_updated_aggregation.assert_not_awaited()
+
+
 if __name__ == "__main__":
     import unittest
 

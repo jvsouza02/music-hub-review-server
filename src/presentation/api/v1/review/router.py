@@ -47,7 +47,7 @@ async def create_review(
 ) -> Review:
     return await review_service.create_review(
         user_id=current_user.id,
-        track_mbid=data.track_mbid,
+        track_mbid=str(data.track_mbid),
         score_value=data.score,
         body=data.body,
     )
@@ -139,6 +139,29 @@ async def get_review_by_track(
 
 
 @review_router.get(
+    "/track/{track_id}/mine",
+    response_model=ReviewResponse | None,
+    status_code=status.HTTP_200_OK,
+    operation_id="getMyReviewByTrack",
+)
+async def get_my_review_by_track(
+    track_id: UUID,
+    current_user: Annotated[
+        User,
+        Depends(get_current_user),
+    ],
+    review_service: Annotated[
+        ReviewService,
+        Depends(get_review_service),
+    ],
+) -> Review | None:
+    return await review_service.get_review_by_user_and_track(
+        user_id=current_user.id,
+        track_id=track_id,
+    )
+
+
+@review_router.get(
     "/album/{album_id}",
     status_code=status.HTTP_200_OK,
     response_model=list[ReviewResponse],
@@ -188,6 +211,7 @@ async def update_review(
         current_user_id=current_user.id,
         new_score_value=data.new_score_value,
         new_body=data.new_body,
+        update_body="new_body" in data.model_fields_set,
     )
 
     return updated_review

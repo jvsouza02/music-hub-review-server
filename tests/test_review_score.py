@@ -55,6 +55,13 @@ class ScoreTests(TestCase):
 class ReviewScoreSchemaTests(TestCase):
     TRACK_MBID = "5fc127b1-7033-462a-aacd-b76cc3f3a6f3"
 
+    def test_create_request_rejects_non_uuid_track_identifier(self):
+        with self.assertRaises(ValidationError):
+            ReviewCreateRequest(
+                track_mbid="not-a-uuid",
+                score=4.0,
+            )
+
     def test_create_request_accepts_zero(self):
         request = ReviewCreateRequest(
             track_mbid=self.TRACK_MBID,
@@ -86,3 +93,17 @@ class ReviewScoreSchemaTests(TestCase):
                     ReviewUpdateRequest(
                         new_score_value=value,
                     )
+
+    def test_update_request_rejects_empty_payload(self):
+        with self.assertRaises(ValidationError):
+            ReviewUpdateRequest()
+
+    def test_update_request_rejects_explicit_null_score(self):
+        with self.assertRaises(ValidationError):
+            ReviewUpdateRequest(new_score_value=None)
+
+    def test_update_request_accepts_explicit_null_body(self):
+        request = ReviewUpdateRequest(new_body=None)
+
+        self.assertIn("new_body", request.model_fields_set)
+        self.assertIsNone(request.new_body)

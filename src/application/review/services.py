@@ -261,6 +261,16 @@ class ReviewService:
             offset,
         )
 
+    async def get_review_by_user_and_track(
+        self,
+        user_id: UUID,
+        track_id: UUID,
+    ) -> Review | None:
+        return await self._review_repository.get_by_user_and_track(
+            user_id,
+            track_id,
+        )
+
     async def get_review_by_album(
         self,
         album_id: UUID,
@@ -279,6 +289,7 @@ class ReviewService:
         current_user_id: UUID,
         new_score_value: float | None = None,
         new_body: str | None = None,
+        update_body: bool | None = None,
     ) -> tuple[Review, float]:
         review = await self._review_repository.get_by_id(
             review_id
@@ -310,6 +321,9 @@ class ReviewService:
 
             new_score = Score.from_float(new_score_value)
 
+        if update_body is None:
+            update_body = new_body is not None
+
         old_score_float = float(review.score.value)
 
         update_data = {
@@ -322,7 +336,7 @@ class ReviewService:
             new_score_float = float(new_score.value)
             update_data["score"] = new_score.value
 
-        if new_body is not None:
+        if update_body:
             update_data["body"] = new_body
 
         updated_review = await self._review_repository.update(
