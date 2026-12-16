@@ -37,6 +37,19 @@ class UserRepository(IUserRepository):
 
         return UserMapper.to_entity(model=user_model)
 
+    async def get_by_ids(self, user_ids: list[UUID]) -> list[User]:
+        if not user_ids:
+            return []
+
+        statement = select(UserModel).where(UserModel.id.in_(user_ids))
+        result = await self._session.execute(statement)
+        users_model = result.scalars().all()
+
+        return [
+            UserMapper.to_entity(model=user)
+            for user in users_model
+        ]
+
     async def get_by_email(self, email: str) -> User | None:
         statement = select(UserModel).where(UserModel.email == email)
         result = await self._session.execute(statement)

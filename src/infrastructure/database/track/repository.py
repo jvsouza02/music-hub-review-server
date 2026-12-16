@@ -616,50 +616,63 @@ class TrackRepository(ITrackRepository):
         limit: int = 20,
         offset: int = 0,
     ) -> list[tuple[Track, str]]:
-        statement = (
+        ranked_associations = (
             select(
-                TrackModel,
-                AlbumTrackModel.album_id,
-                AlbumTrackModel.position,
-                AlbumModel.mbid,
-            )
-            .join(
-                AlbumTrackModel,
-                AlbumTrackModel.track_id == TrackModel.id,
+                AlbumTrackModel.track_id.label("track_id"),
+                AlbumTrackModel.album_id.label("album_id"),
+                AlbumTrackModel.position.label("position"),
+                AlbumModel.mbid.label("album_mbid"),
+                AlbumModel.release_date.label("release_date"),
+                func.row_number()
+                .over(
+                    partition_by=AlbumTrackModel.track_id,
+                    order_by=(
+                        AlbumModel.release_date.asc().nulls_last(),
+                        AlbumModel.mbid.asc(),
+                        AlbumTrackModel.position.asc(),
+                    ),
+                )
+                .label("association_rank"),
             )
             .join(
                 AlbumModel,
                 AlbumModel.id == AlbumTrackModel.album_id,
             )
+            .subquery()
+        )
+
+        statement = (
+            select(
+                TrackModel,
+                ranked_associations.c.album_id,
+                ranked_associations.c.position,
+                ranked_associations.c.album_mbid,
+            )
+            .join(
+                ranked_associations,
+                (ranked_associations.c.track_id == TrackModel.id)
+                & (ranked_associations.c.association_rank == 1),
+            )
             .order_by(
                 TrackModel.average_score.desc().nulls_last(),
                 TrackModel.review_count.desc(),
-                AlbumModel.release_date.asc().nulls_last(),
-                AlbumModel.mbid.asc(),
-                AlbumTrackModel.position.asc(),
+                ranked_associations.c.release_date.asc().nulls_last(),
+                ranked_associations.c.album_mbid.asc(),
+                ranked_associations.c.position.asc(),
             )
+            .limit(limit)
+            .offset(offset)
         )
 
         result = await self._session.execute(statement)
 
-        first_association_by_track_id = {}
-
-        for track_model, album_id, position, album_mbid in result.all():
-            if track_model.id in first_association_by_track_id:
-                continue
-
-            first_association_by_track_id[track_model.id] = (
-                self._contextualize(
-                    track_model,
-                    album_id,
-                    position,
-                ),
+        return [
+            (
+                self._contextualize(track_model, album_id, position),
                 album_mbid,
             )
-
-        unique_tracks = list(first_association_by_track_id.values())
-
-        return unique_tracks[offset:offset + limit]
+            for track_model, album_id, position, album_mbid in result.all()
+        ]
 
     async def update_metadata(
         self,

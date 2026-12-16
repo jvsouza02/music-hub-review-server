@@ -11,6 +11,7 @@ from src.domain.album.exceptions import (
 )
 from src.domain.music.value_objects.score import Score
 from src.domain.review.entity import Review
+from src.domain.review.community_review import CommunityReview
 from src.domain.review.exceptions import (
     ReviewAlreadyExistsException,
     ReviewNotFoundException,
@@ -214,6 +215,16 @@ class ReviewService:
             release_group_mbid
             for _, release_group_mbid in candidates
         ]
+
+    async def get_recent_reviews(
+        self,
+        limit: int,
+        offset: int,
+    ) -> list[CommunityReview]:
+        return await self._review_repository.get_recent(
+            limit=limit,
+            offset=offset,
+        )
 
     async def get_review_by_id(
         self,

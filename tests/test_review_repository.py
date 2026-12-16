@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
@@ -5,6 +6,7 @@ from uuid import uuid4
 
 from sqlalchemy.dialects import postgresql
 
+from src.domain.review.community_review import CommunityReview
 from src.infrastructure.database.review.model import ReviewModel
 from src.infrastructure.database.review.repository import ReviewRepository
 
@@ -136,6 +138,56 @@ class ReviewRepositoryTests(IsolatedAsyncioTestCase):
 
         self.session.commit.assert_not_awaited()
         self.session.rollback.assert_not_awaited()
+
+    async def test_get_recent_returns_review_author_and_track_in_one_query(self):
+        review_id = uuid4()
+        user_id = uuid4()
+        track_id = uuid4()
+        track_mbid = str(uuid4())
+        album_mbid = str(uuid4())
+        artist_mbid = str(uuid4())
+        created_at = datetime.now(timezone.utc)
+
+        row = {
+            "review_id": review_id,
+            "review_score": 4.5,
+            "review_body": "Great track.",
+            "review_created_at": created_at,
+            "author_id": user_id,
+            "author_username": "MusicFan",
+            "track_id": track_id,
+            "track_mbid": track_mbid,
+            "track_title": "Numb",
+            "album_title": "Meteora",
+            "album_mbid": album_mbid,
+            "artist_name": "Linkin Park",
+            "artist_mbid": artist_mbid,
+        }
+
+        result = Mock()
+        result.mappings.return_value.all.return_value = [row]
+        self.session.execute.return_value = result
+
+        reviews = await self.repository.get_recent(limit=6, offset=0)
+
+        self.assertEqual(len(reviews), 1)
+        self.assertIsInstance(reviews[0], CommunityReview)
+        self.assertEqual(reviews[0].author.username, "MusicFan")
+        self.assertEqual(reviews[0].track.title, "Numb")
+        self.assertEqual(reviews[0].track.artist_name, "Linkin Park")
+        self.assertEqual(reviews[0].track.album_title, "Meteora")
+
+        statement = self.session.execute.await_args.args[0]
+        compiled = statement.compile(dialect=postgresql.dialect())
+        sql = str(compiled)
+
+        self.assertIn("JOIN users", sql)
+        self.assertIn("JOIN tracks", sql)
+        self.assertIn("album_tracks", sql)
+        self.assertIn("DISTINCT ON (album_tracks.track_id)", sql)
+        self.assertIn("reviews.is_active IS true", sql)
+        self.assertIn("ORDER BY reviews.created_at DESC, reviews.id DESC", sql)
+        self.assertIn(6, compiled.params.values())
 
     async def test_get_by_album_uses_album_track_associations(self):
         album_id = uuid4()

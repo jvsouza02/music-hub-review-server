@@ -31,6 +31,30 @@ class ReviewResponse(BaseModel):
         return float(v)
 
 
+class CommunityReviewAuthorResponse(BaseModel):
+    id: UUID
+    username: str
+
+
+class CommunityReviewTrackResponse(BaseModel):
+    id: UUID
+    mbid: str
+    title: str
+    album_title: str | None = None
+    album_mbid: str | None = None
+    artist_name: str | None = None
+    artist_mbid: str | None = None
+
+
+class CommunityReviewResponse(BaseModel):
+    id: UUID
+    score: float
+    body: str | None = None
+    created_at: datetime
+    author: CommunityReviewAuthorResponse | None = None
+    track: CommunityReviewTrackResponse
+
+
 class ReviewFiltersParams(BaseModel):
     limit: int = Field(
         default=20,

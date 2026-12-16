@@ -1,5 +1,6 @@
 from abc import ABC, abstractmethod
 from src.domain.review.entity import Review
+from src.domain.review.community_review import CommunityReview
 from uuid import UUID
 from typing import Any
 
@@ -10,6 +11,14 @@ class IReviewRepository(ABC):
 
     @abstractmethod
     async def get_by_id(self, review_id: UUID) -> Review | None:
+        ...
+
+    @abstractmethod
+    async def get_recent(
+        self,
+        limit: int,
+        offset: int,
+    ) -> list[CommunityReview]:
         ...
 
     @abstractmethod

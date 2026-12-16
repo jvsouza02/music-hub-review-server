@@ -41,6 +41,65 @@ class TrackRepositoryTests(unittest.IsolatedAsyncioTestCase):
             metadata_updated_at=datetime.now(timezone.utc),
         )
 
+    async def test_get_all_with_album_mbids_paginates_unique_tracks(self):
+        first_track_model = self.make_track_model()
+        second_track_model = self.make_track_model()
+        first_album_id = uuid4()
+        second_album_id = uuid4()
+        first_album_mbid = str(uuid4())
+        second_album_mbid = str(uuid4())
+
+        result = MagicMock()
+        result.all.return_value = [
+            (first_track_model, first_album_id, 2, first_album_mbid),
+            (second_track_model, second_album_id, 5, second_album_mbid),
+        ]
+        self.session.execute.return_value = result
+
+        tracks = await self.repository.get_all_with_album_mbids(
+            limit=10,
+            offset=5,
+        )
+
+        self.assertEqual(len(tracks), 2)
+        self.assertEqual(
+            [track.id for track, _ in tracks],
+            [first_track_model.id, second_track_model.id],
+        )
+        self.assertEqual(tracks[0][0].album_id, first_album_id)
+        self.assertEqual(tracks[0][0].position, 2)
+        self.assertEqual(tracks[0][1], first_album_mbid)
+        self.assertEqual(tracks[1][0].album_id, second_album_id)
+        self.assertEqual(tracks[1][0].position, 5)
+        self.assertEqual(tracks[1][1], second_album_mbid)
+
+        statement = self.session.execute.await_args.args[0]
+        statement_sql = str(statement)
+
+        self.assertIn(
+            "row_number() OVER (PARTITION BY album_tracks.track_id",
+            statement_sql,
+        )
+        self.assertIn("albums.release_date ASC NULLS LAST", statement_sql)
+        self.assertIn("albums.mbid ASC", statement_sql)
+        self.assertIn("album_tracks.position ASC", statement_sql)
+        self.assertIn("association_rank =", statement_sql)
+        self.assertIn("LIMIT", statement_sql.upper())
+        self.assertIn("OFFSET", statement_sql.upper())
+
+    async def test_get_all_with_album_mbids_returns_empty_page(self):
+        result = MagicMock()
+        result.all.return_value = []
+        self.session.execute.return_value = result
+
+        tracks = await self.repository.get_all_with_album_mbids(
+            limit=20,
+            offset=100,
+        )
+
+        self.assertEqual(tracks, [])
+        self.session.execute.assert_awaited_once()
+
     async def test_get_by_album_uses_association_position(self):
         track_model = self.make_track_model()
         result = MagicMock()

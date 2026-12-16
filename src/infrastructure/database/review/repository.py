@@ -6,10 +6,19 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.review.entity import Review
+from src.domain.review.community_review import (
+    CommunityReview,
+    CommunityReviewAuthor,
+    CommunityReviewTrack,
+)
 from src.domain.review.repository import IReviewRepository
+from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album_track.model import AlbumTrackModel
+from src.infrastructure.database.artist.model import ArtistModel
 from src.infrastructure.database.review.mapper import ReviewMapper
 from src.infrastructure.database.review.model import ReviewModel
+from src.infrastructure.database.track.model import TrackModel
+from src.infrastructure.database.user.model import UserModel
 
 
 class ReviewRepository(IReviewRepository):
@@ -50,6 +59,102 @@ class ReviewRepository(IReviewRepository):
             track_id: (Decimal(score_sum), int(review_count))
             for track_id, score_sum, review_count in result.all()
         }
+
+    async def get_recent(
+        self,
+        limit: int,
+        offset: int,
+    ) -> list[CommunityReview]:
+        primary_album = (
+            select(
+                AlbumTrackModel.track_id.label("track_id"),
+                AlbumModel.title.label("album_title"),
+                AlbumModel.mbid.label("album_mbid"),
+                ArtistModel.name.label("artist_name"),
+                ArtistModel.mbid.label("artist_mbid"),
+            )
+            .join(
+                AlbumModel,
+                AlbumModel.id == AlbumTrackModel.album_id,
+            )
+            .join(
+                ArtistModel,
+                ArtistModel.id == AlbumModel.artist_id,
+            )
+            .distinct(AlbumTrackModel.track_id)
+            .order_by(
+                AlbumTrackModel.track_id,
+                AlbumModel.release_date.asc().nulls_last(),
+                AlbumModel.mbid.asc(),
+                AlbumTrackModel.position.asc(),
+            )
+            .subquery("community_review_primary_album")
+        )
+
+        statement = (
+            select(
+                ReviewModel.id.label("review_id"),
+                ReviewModel.score.label("review_score"),
+                ReviewModel.body.label("review_body"),
+                ReviewModel.created_at.label("review_created_at"),
+                UserModel.id.label("author_id"),
+                UserModel.username.label("author_username"),
+                TrackModel.id.label("track_id"),
+                TrackModel.mbid.label("track_mbid"),
+                TrackModel.title.label("track_title"),
+                primary_album.c.album_title,
+                primary_album.c.album_mbid,
+                primary_album.c.artist_name,
+                primary_album.c.artist_mbid,
+            )
+            .join(
+                UserModel,
+                UserModel.id == ReviewModel.user_id,
+            )
+            .join(
+                TrackModel,
+                TrackModel.id == ReviewModel.track_id,
+            )
+            .outerjoin(
+                primary_album,
+                primary_album.c.track_id == TrackModel.id,
+            )
+            .where(ReviewModel.is_active.is_(True))
+            .order_by(
+                ReviewModel.created_at.desc(),
+                ReviewModel.id.desc(),
+            )
+            .limit(limit)
+            .offset(offset)
+        )
+
+        result = await self._session.execute(statement)
+        rows = result.mappings().all()
+
+        return [
+            CommunityReview(
+                id=row["review_id"],
+                score=float(row["review_score"]),
+                body=row["review_body"],
+                created_at=row["review_created_at"],
+                author=CommunityReviewAuthor(
+                    id=row["author_id"],
+                    username=row["author_username"],
+                )
+                if row["author_id"] is not None
+                else None,
+                track=CommunityReviewTrack(
+                    id=row["track_id"],
+                    mbid=row["track_mbid"],
+                    title=row["track_title"],
+                    album_title=row["album_title"],
+                    album_mbid=row["album_mbid"],
+                    artist_name=row["artist_name"],
+                    artist_mbid=row["artist_mbid"],
+                ),
+            )
+            for row in rows
+        ]
 
     async def get_by_id(self, review_id: UUID) -> Review | None:
         statement = select(ReviewModel).where(

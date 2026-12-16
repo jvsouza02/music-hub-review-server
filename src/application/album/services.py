@@ -143,6 +143,29 @@ class AlbumService:
         except ValueError as error:
             raise AlbumNotFoundException() from error
 
+        local_album = await self._album_repository.get_by_mbid(
+            normalized_group_mbid
+        )
+
+        if (
+            local_album is not None
+            and not local_album.is_stale()
+            and local_album.release_mbid is not None
+        ):
+            local_tracks = await self._track_repository.get_by_album(
+                local_album.id
+            )
+
+            if local_tracks:
+                local_details = await self._build_album_details(
+                    local_album
+                )
+
+                return {
+                    **local_details,
+                    "release_group_mbid": normalized_group_mbid,
+                }
+
         release_group = await self._musicbrainz_client.get_release_group(
             normalized_group_mbid
         )
@@ -179,10 +202,6 @@ class AlbumService:
 
         if not isinstance(releases, list):
             releases = []
-
-        local_album = await self._album_repository.get_by_mbid(
-            normalized_group_mbid
-        )
 
         selected_release = self._select_representative_release(
             releases,

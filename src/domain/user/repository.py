@@ -16,6 +16,10 @@ class IUserRepository(ABC):
         ...
 
     @abstractmethod
+    async def get_by_ids(self, user_ids: list[UUID]) -> list[User]:
+        ...
+
+    @abstractmethod
     async def get_all(self) -> list[User] | None:
         ...
 

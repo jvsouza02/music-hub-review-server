@@ -85,6 +85,18 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
             score=SimpleNamespace(value=4.5),
         )
 
+    async def test_get_recent_reviews_delegates_pagination_to_repository(self):
+        expected_reviews = [Mock()]
+        self.review_repository.get_recent.return_value = expected_reviews
+
+        result = await self.service.get_recent_reviews(limit=6, offset=12)
+
+        self.assertIs(result, expected_reviews)
+        self.review_repository.get_recent.assert_awaited_once_with(
+            limit=6,
+            offset=12,
+        )
+
     async def test_owner_can_create_review_and_recalculate_aggregation(self):
         track = self.make_track()
         saved_review = self.make_saved_review()

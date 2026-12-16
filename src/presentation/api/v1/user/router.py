@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status, Depends, Body, Path
+from fastapi import APIRouter, status, Depends, Body, Path, Query
 from typing import Annotated
 from uuid import UUID
 from src.application.user.services import UserService
@@ -35,6 +35,20 @@ async def get_me(
      current_user: Annotated[User, Depends(get_current_user)]
 ) -> UserResponseSchema:
      return current_user
+
+
+@user_router.get(
+          "/public",
+          response_model=list[UserPublicSchema],
+          status_code=status.HTTP_200_OK,
+          operation_id="listPublicUsers",
+)
+async def get_public_users(
+     ids: Annotated[list[UUID], Query(min_length=1, max_length=100)],
+     user_service: Annotated[UserService, Depends(get_user_service)],
+) -> list[UserPublicSchema]:
+     unique_ids = list(dict.fromkeys(ids))
+     return await user_service.get_public_users(unique_ids)
 
 
 @user_router.get(

@@ -11,6 +11,7 @@ from src.presentation.api.v1.rate_limiter import RateLimiter
 
 from .deps import get_review_service
 from .schema import (
+    CommunityReviewResponse,
     ReviewCreateRequest,
     ReviewFiltersParams,
     ReviewResponse,
@@ -49,6 +50,25 @@ async def create_review(
         track_mbid=data.track_mbid,
         score_value=data.score,
         body=data.body,
+    )
+
+
+@review_router.get(
+    "/recent",
+    status_code=status.HTTP_200_OK,
+    response_model=list[CommunityReviewResponse],
+    operation_id="listRecentCommunityReviews",
+)
+async def get_recent_community_reviews(
+    review_service: Annotated[
+        ReviewService,
+        Depends(get_review_service),
+    ],
+    filters: Annotated[ReviewFiltersParams, Query()],
+) -> list[CommunityReviewResponse]:
+    return await review_service.get_recent_reviews(
+        limit=filters.limit,
+        offset=filters.offset,
     )
 
 

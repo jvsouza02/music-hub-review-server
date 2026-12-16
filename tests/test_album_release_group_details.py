@@ -336,6 +336,66 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             album_track_repository=self.album_track_repository,
         )
 
+
+    async def test_returns_fresh_local_album_with_tracks_without_musicbrainz_requests(self):
+        local_album = Album(
+            mbid=self.release_group_mbid,
+            release_mbid=self.selected_release_mbid,
+            artist_id=self.artist.id,
+            title="Hybrid Theory",
+            release_date="2000-10-24",
+            total_tracks=1,
+            average_score=Decimal("4.8"),
+            review_count=17,
+            metadata_updated_at=datetime.now(timezone.utc),
+        )
+
+        self.album_repository.album = local_album
+
+        self.track_repository.tracks_by_album[local_album.id] = [
+            Track(
+                mbid=self.track_mbid,
+                album_id=local_album.id,
+                title="Papercut",
+                position=1,
+                duration_ms=185000,
+            )
+        ]
+
+        result = await self.service.get_album_by_release_group_mbid(
+            self.release_group_mbid
+        )
+
+        self.assertEqual(result["mbid"], self.release_group_mbid)
+        self.assertEqual(
+            result["release_group_mbid"],
+            self.release_group_mbid,
+        )
+        self.assertEqual(
+            result["release_mbid"],
+            self.selected_release_mbid,
+        )
+        self.assertEqual(result["title"], "Hybrid Theory")
+        self.assertEqual(result["artist_name"], "Linkin Park")
+        self.assertEqual(result["average_score"], Decimal("4.8"))
+        self.assertEqual(result["review_count"], 17)
+
+        self.assertEqual(self.musicbrainz.release_group_calls, [])
+        self.assertEqual(self.musicbrainz.browse_release_calls, [])
+        self.assertEqual(self.musicbrainz.release_calls, [])
+
+        self.assertEqual(
+            self.artist_service.by_id_calls,
+            [self.artist.id],
+        )
+        self.assertEqual(self.artist_service.by_mbid_calls, [])
+
+        self.assertEqual(self.album_repository.saved, [])
+        self.assertEqual(self.album_repository.metadata_updates, [])
+        self.assertEqual(self.track_repository.save_many_calls, [])
+        self.assertEqual(self.album_track_repository.replace_calls, [])
+
+
     async def test_resolves_release_group_to_official_release_with_track_data(self):
         result = await self.service.get_album_by_release_group_mbid(
             self.release_group_mbid,

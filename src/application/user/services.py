@@ -32,6 +32,14 @@ class UserService:
         return saved_user
 
 
+    async def get_public_users(self, user_ids: list[UUID]) -> list[User]:
+        unique_user_ids = list(dict.fromkeys(user_ids))
+        if not unique_user_ids:
+            return []
+
+        return await self._user_repository.get_by_ids(unique_user_ids)
+
+
     async def get_users(self) -> list[User]:
         return await self._user_repository.get_all()
     
