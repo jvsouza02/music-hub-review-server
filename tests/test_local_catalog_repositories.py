@@ -1,14 +1,14 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
 from sqlalchemy.dialects import postgresql
 
-from src.infrastructure.database.artist.model import ArtistModel
-from src.infrastructure.database.artist.repository import ArtistRepository
 from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album.repository import AlbumRepository
+from src.infrastructure.database.artist.model import ArtistModel
+from src.infrastructure.database.artist.repository import ArtistRepository
 from src.infrastructure.database.track.model import TrackModel
 from src.infrastructure.database.track.repository import TrackRepository
 
@@ -17,7 +17,7 @@ class LocalCatalogRepositorySearchTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.session = MagicMock()
         self.session.execute = AsyncMock()
-        self.now = datetime.now(timezone.utc)
+        self.now = datetime.now(UTC)
 
     async def test_artist_local_search_uses_case_insensitive_literal_match(self):
         artist = ArtistModel(
@@ -72,7 +72,9 @@ class LocalCatalogRepositorySearchTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn("JOIN artists", sql)
         self.assertIn("ILIKE", sql)
 
-    async def test_track_local_search_joins_album_and_artist_and_selects_one_association(self):
+    async def test_track_search_joins_album_artist_and_selects_one_association(
+        self,
+    ):
         track = TrackModel(
             id=uuid4(),
             mbid=str(uuid4()),

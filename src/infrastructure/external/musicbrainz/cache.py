@@ -1,5 +1,5 @@
-import time
 import logging
+import time
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +24,9 @@ class SimpleTTLCache:
 
     def set(self, key: str, value: object, ttl: int) -> None:
         if len(self._data) >= self._max_size:
-            oldest_keys = sorted(self._data, key=lambda k: self._data[k][0])[: self._max_size // 10]
+            oldest_keys = sorted(self._data, key=lambda k: self._data[k][0])[
+                : self._max_size // 10
+            ]
             for k in oldest_keys:
                 del self._data[k]
 

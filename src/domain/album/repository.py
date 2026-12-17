@@ -8,45 +8,37 @@ from src.domain.album.entity import Album
 
 class IAlbumRepository(ABC):
     @abstractmethod
-    async def save(self, album: Album) -> Album:
-        ...
+    async def save(self, album: Album) -> Album: ...
 
     @abstractmethod
-    async def get_by_id(self, album_id: UUID) -> Album | None:
-        ...
+    async def get_by_id(self, album_id: UUID) -> Album | None: ...
 
     @abstractmethod
-    async def get_by_mbid(self, mbid: str) -> Album | None:
-        ...
+    async def get_by_mbid(self, mbid: str) -> Album | None: ...
 
     @abstractmethod
     async def get_by_mbids(
         self,
         albums_mbids: list[str],
-    ) -> list[Album]:
-        ...
+    ) -> list[Album]: ...
 
     @abstractmethod
     async def get_by_release_mbid(
         self,
         release_mbid: str,
-    ) -> Album | None:
-        ...
+    ) -> Album | None: ...
 
     @abstractmethod
     async def get_by_release_mbids(
         self,
         release_mbids: list[str],
-    ) -> list[Album]:
-        ...
+    ) -> list[Album]: ...
 
     @abstractmethod
     async def get_by_artist(
         self,
         artist_id: UUID,
-    ) -> list[Album]:
-        ...
-
+    ) -> list[Album]: ...
 
     @abstractmethod
     async def search_local(
@@ -62,8 +54,7 @@ class IAlbumRepository(ABC):
         self,
         limit: int,
         offset: int,
-    ) -> list[Album]:
-        ...
+    ) -> list[Album]: ...
 
     @abstractmethod
     async def update_metadata(
@@ -76,8 +67,7 @@ class IAlbumRepository(ABC):
         total_tracks: int,
         release_mbid: str | None = None,
         metadata_updated_at: datetime,
-    ) -> Album | None:
-        ...
+    ) -> Album | None: ...
 
     @abstractmethod
     async def update_aggregation(
@@ -86,9 +76,7 @@ class IAlbumRepository(ABC):
         *,
         average_score: Decimal | None,
         review_count: int,
-    ) -> Album | None:
-        ...
+    ) -> Album | None: ...
 
     @abstractmethod
-    async def delete(self, album_id: UUID) -> bool:
-        ...
+    async def delete(self, album_id: UUID) -> bool: ...

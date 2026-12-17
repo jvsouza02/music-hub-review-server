@@ -20,9 +20,7 @@ class Score(BaseModel):
     @model_validator(mode="after")
     def validate_step(self) -> "Score":
         if (self.value * 2) % 1 != 0:
-            raise InvalidScoreException(
-                "Score must be a multiple of 0.5"
-            )
+            raise InvalidScoreException("Score must be a multiple of 0.5")
 
         return self
 

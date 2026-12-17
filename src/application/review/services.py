@@ -1,17 +1,17 @@
 from uuid import UUID
 
-from src.application.album.services import AlbumService
 from src.application.aggregation.orchestrator import (
     AggregationOrchestrator,
 )
+from src.application.album.services import AlbumService
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
 )
 from src.domain.music.value_objects.score import Score
-from src.domain.review.entity import Review
 from src.domain.review.community_review import CommunityReview
+from src.domain.review.entity import Review
 from src.domain.review.exceptions import (
     ReviewAlreadyExistsException,
     ReviewNotFoundException,
@@ -21,6 +21,7 @@ from src.domain.track.entity import Track
 from src.domain.track.exceptions import TrackNotFoundException
 from src.domain.track.repository import ITrackRepository
 from src.domain.user.exceptions import NotAuthorizedUser
+
 
 class ReviewService:
     def __init__(
@@ -48,15 +49,11 @@ class ReviewService:
 
         track = await self._get_or_create_track(track_mbid)
 
-        await self._aggregation_orchestrator.lock_scope_for_track(
-            track.id
-        )
+        await self._aggregation_orchestrator.lock_scope_for_track(track.id)
 
-        existing_review = (
-            await self._review_repository.get_by_user_and_track(
-                user_id,
-                track.id,
-            )
+        existing_review = await self._review_repository.get_by_user_and_track(
+            user_id,
+            track.id,
         )
 
         if existing_review is not None:
@@ -86,9 +83,7 @@ class ReviewService:
         except (ValueError, TypeError) as error:
             raise TrackNotFoundException() from error
 
-        track = await self._track_repository.get_by_mbid(
-            normalized_track_mbid
-        )
+        track = await self._track_repository.get_by_mbid(normalized_track_mbid)
 
         if track is not None:
             return track
@@ -129,9 +124,7 @@ class ReviewService:
             ):
                 continue
 
-            track = await self._track_repository.get_by_mbid(
-                normalized_track_mbid
-            )
+            track = await self._track_repository.get_by_mbid(normalized_track_mbid)
 
             if track is not None:
                 return track
@@ -171,10 +164,7 @@ class ReviewService:
 
             primary_type = release_group.get("primary-type")
 
-            if (
-                not isinstance(primary_type, str)
-                or primary_type.casefold() != "album"
-            ):
+            if not isinstance(primary_type, str) or primary_type.casefold() != "album":
                 continue
 
             raw_mbid = release_group.get("id")
@@ -187,9 +177,7 @@ class ReviewService:
             if release_group_mbid in seen_mbids:
                 continue
 
-            first_release_date = release_group.get(
-                "first-release-date"
-            )
+            first_release_date = release_group.get("first-release-date")
 
             if (
                 not isinstance(first_release_date, str)
@@ -197,10 +185,12 @@ class ReviewService:
             ):
                 first_release_date = "9999"
 
-            candidates.append((
-                first_release_date,
-                release_group_mbid,
-            ))
+            candidates.append(
+                (
+                    first_release_date,
+                    release_group_mbid,
+                )
+            )
 
             seen_mbids.add(release_group_mbid)
 
@@ -211,10 +201,7 @@ class ReviewService:
             )
         )
 
-        return [
-            release_group_mbid
-            for _, release_group_mbid in candidates
-        ]
+        return [release_group_mbid for _, release_group_mbid in candidates]
 
     async def get_recent_reviews(
         self,
@@ -291,9 +278,7 @@ class ReviewService:
         new_body: str | None = None,
         update_body: bool | None = None,
     ) -> tuple[Review, float]:
-        review = await self._review_repository.get_by_id(
-            review_id
-        )
+        review = await self._review_repository.get_by_id(review_id)
 
         if review is None:
             raise ReviewNotFoundException()
@@ -302,15 +287,11 @@ class ReviewService:
             raise NotAuthorizedUser()
 
         new_score = (
-            Score.from_float(new_score_value)
-            if new_score_value is not None
-            else None
+            Score.from_float(new_score_value) if new_score_value is not None else None
         )
 
         if new_score is not None:
-            await self._aggregation_orchestrator.lock_scope_for_track(
-                review.track_id
-            )
+            await self._aggregation_orchestrator.lock_scope_for_track(review.track_id)
 
             review = await self._review_repository.get_by_id(review_id)
             if review is None:
@@ -347,10 +328,7 @@ class ReviewService:
         if updated_review is None:
             raise ReviewNotFoundException()
 
-        if (
-            new_score_float is not None
-            and old_score_float != new_score_float
-        ):
+        if new_score_float is not None and old_score_float != new_score_float:
             await self._aggregation_orchestrator.run_aggregation_for_updated_review(
                 updated_review.track_id,
             )
@@ -362,9 +340,7 @@ class ReviewService:
         review_id: UUID,
         current_user_id: UUID,
     ) -> tuple[Review, float]:
-        review = await self._review_repository.get_by_id(
-            review_id
-        )
+        review = await self._review_repository.get_by_id(review_id)
 
         if review is None:
             raise ReviewNotFoundException()
@@ -372,9 +348,7 @@ class ReviewService:
         if review.user_id != current_user_id:
             raise NotAuthorizedUser()
 
-        await self._aggregation_orchestrator.lock_scope_for_track(
-            review.track_id
-        )
+        await self._aggregation_orchestrator.lock_scope_for_track(review.track_id)
 
         review = await self._review_repository.get_by_id(review_id)
         if review is None:
@@ -385,9 +359,7 @@ class ReviewService:
 
         old_score_float = float(review.score.value)
 
-        deleted = await self._review_repository.delete(
-            review_id
-        )
+        deleted = await self._review_repository.delete(review_id)
 
         if not deleted:
             raise ReviewNotFoundException()

@@ -15,11 +15,10 @@ class ArtistService:
     def __init__(
         self,
         artist_repository: IArtistRepository,
-        musicbrainz_client: IMusicBrainzClient
+        musicbrainz_client: IMusicBrainzClient,
     ):
         self._artist_repository = artist_repository
         self._musicbrainz_client = musicbrainz_client
-
 
     async def get_artist_by_id(self, artist_id: UUID) -> Artist:
         artist = await self._artist_repository.get_by_id(artist_id)
@@ -29,14 +28,11 @@ class ArtistService:
 
         return artist
 
-
     async def get_artist_by_mbid(self, artist_mbid: str) -> Artist:
         artist = await self._artist_repository.get_by_mbid(artist_mbid)
 
         if artist is None:
-            artist_data = await self._musicbrainz_client.get_artist(
-                artist_mbid
-            )
+            artist_data = await self._musicbrainz_client.get_artist(artist_mbid)
 
             if (
                 not artist_data
@@ -59,9 +55,7 @@ class ArtistService:
         if not artist.is_stale():
             return artist
 
-        artist_data = await self._musicbrainz_client.get_artist(
-            artist_mbid
-        )
+        artist_data = await self._musicbrainz_client.get_artist(artist_mbid)
 
         if (
             not artist_data
@@ -88,7 +82,6 @@ class ArtistService:
 
         return updated_artist or refreshed_artist
 
-
     async def search_local_artists(self, query: str) -> list[dict]:
         started_at = time.perf_counter()
         normalized_query = " ".join(query.split())
@@ -101,7 +94,8 @@ class ArtistService:
         )
 
         logger.info(
-            "Catalog local search completed entity=artist result_count=%d total_ms=%.1f",
+            "Catalog local search completed "
+            "entity=artist result_count=%d total_ms=%.1f",
             len(artists),
             (time.perf_counter() - started_at) * 1_000,
         )
@@ -122,7 +116,6 @@ class ArtistService:
             for artist in artists
         ]
 
-
     async def search_artists(self, query: str) -> list[dict]:
         normalized_query = " ".join(query.split())
 
@@ -136,9 +129,7 @@ class ArtistService:
 
         started_at = time.perf_counter()
         mbz_results = await self._musicbrainz_client.search(
-            query=search_query,
-            entity_type="artist",
-            limit=25
+            query=search_query, entity_type="artist", limit=25
         )
 
         if not mbz_results:
@@ -148,11 +139,7 @@ class ArtistService:
             )
             return []
 
-        mbids = [
-            item["id"]
-            for item in mbz_results
-            if item.get("id")
-        ]
+        mbids = [item["id"] for item in mbz_results if item.get("id")]
 
         if not mbids:
             logger.info(
@@ -163,10 +150,7 @@ class ArtistService:
 
         local_artists = await self._artist_repository.get_by_mbids(mbids)
 
-        local_artists_map = {
-            artist.mbid.lower(): artist
-            for artist in local_artists
-        }
+        local_artists_map = {artist.mbid.lower(): artist for artist in local_artists}
 
         results = []
 
@@ -179,22 +163,20 @@ class ArtistService:
 
             local_artist = local_artists_map.get(mbid.lower())
 
-            results.append({
-                "mbid": mbid,
-                "name": name,
-                "disambiguation": item.get("disambiguation"),
-                "country": item.get("country"),
-                "average_score": (
-                    float(local_artist.average_score)
-                    if local_artist and local_artist.average_score is not None
-                    else None
-                ),
-                "review_count": (
-                    local_artist.review_count
-                    if local_artist
-                    else 0
-                ),
-            })
+            results.append(
+                {
+                    "mbid": mbid,
+                    "name": name,
+                    "disambiguation": item.get("disambiguation"),
+                    "country": item.get("country"),
+                    "average_score": (
+                        float(local_artist.average_score)
+                        if local_artist and local_artist.average_score is not None
+                        else None
+                    ),
+                    "review_count": (local_artist.review_count if local_artist else 0),
+                }
+            )
 
         exact_matches = [
             result
@@ -214,7 +196,5 @@ class ArtistService:
 
         return results
 
-
-    async def get_all_artist(self, limit: int, offset = 0) -> list[Artist]:
+    async def get_all_artist(self, limit: int, offset=0) -> list[Artist]:
         return await self._artist_repository.get_all(limit, offset)
-

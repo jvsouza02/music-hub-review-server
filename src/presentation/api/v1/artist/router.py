@@ -12,7 +12,6 @@ from src.presentation.api.v1.album.schema import (
     AlbumDiscographyItem,
     AlbumFiltersParams,
     AlbumResponse,
-    AlbumSearchResult,
 )
 from src.presentation.api.v1.artist.deps import get_artist_service
 
@@ -21,7 +20,6 @@ from .schema import (
     ArtistResponse,
     ArtistSearchResult,
 )
-
 
 artist_router = APIRouter(prefix="/artists", tags=["Artist"])
 

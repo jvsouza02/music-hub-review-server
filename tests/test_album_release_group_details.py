@@ -1,7 +1,6 @@
 import unittest
-
+from datetime import UTC, datetime
 from decimal import Decimal
-from datetime import datetime, timezone
 from uuid import uuid4
 
 from src.application.album.services import AlbumService
@@ -10,7 +9,6 @@ from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
 )
-from src.domain.album_track.entity import AlbumTrack
 from src.domain.artist.entity import Artist
 from src.domain.track.entity import Track
 
@@ -22,10 +20,7 @@ class FakeAlbumRepository:
         self.metadata_updates = []
 
     async def get_by_mbid(self, mbid):
-        if (
-            self.album is not None
-            and self.album.mbid.casefold() == mbid.casefold()
-        ):
+        if self.album is not None and self.album.mbid.casefold() == mbid.casefold():
             return self.album
 
         return None
@@ -34,23 +29,16 @@ class FakeAlbumRepository:
         if (
             self.album is not None
             and self.album.release_mbid is not None
-            and self.album.release_mbid.casefold()
-            == release_mbid.casefold()
+            and self.album.release_mbid.casefold() == release_mbid.casefold()
         ):
             return self.album
 
         return None
 
     async def get_by_mbids(self, mbids):
-        normalized_mbids = {
-            mbid.casefold()
-            for mbid in mbids
-        }
+        normalized_mbids = {mbid.casefold() for mbid in mbids}
 
-        if (
-            self.album is not None
-            and self.album.mbid.casefold() in normalized_mbids
-        ):
+        if self.album is not None and self.album.mbid.casefold() in normalized_mbids:
             return [self.album]
 
         return []
@@ -71,15 +59,17 @@ class FakeAlbumRepository:
         metadata_updated_at,
         release_mbid=None,
     ):
-        self.metadata_updates.append({
-            "album_id": album_id,
-            "artist_id": artist_id,
-            "title": title,
-            "release_date": release_date,
-            "total_tracks": total_tracks,
-            "release_mbid": release_mbid,
-            "metadata_updated_at": metadata_updated_at,
-        })
+        self.metadata_updates.append(
+            {
+                "album_id": album_id,
+                "artist_id": artist_id,
+                "title": title,
+                "release_date": release_date,
+                "total_tracks": total_tracks,
+                "release_mbid": release_mbid,
+                "metadata_updated_at": metadata_updated_at,
+            }
+        )
 
         if self.album is None or self.album.id != album_id:
             return None
@@ -95,9 +85,7 @@ class FakeAlbumRepository:
         if release_mbid is not None:
             update_data["release_mbid"] = release_mbid
 
-        self.album = self.album.model_copy(
-            update=update_data
-        )
+        self.album = self.album.model_copy(update=update_data)
 
         return self.album
 
@@ -118,10 +106,12 @@ class FakeMusicBrainzClient:
         self.release_calls = []
 
     async def get_release_group(self, mbid, inc=None):
-        self.release_group_calls.append({
-            "mbid": mbid,
-            "inc": inc,
-        })
+        self.release_group_calls.append(
+            {
+                "mbid": mbid,
+                "inc": inc,
+            }
+        )
 
         return self.release_group
 
@@ -131,24 +121,27 @@ class FakeMusicBrainzClient:
         limit=100,
         offset=0,
     ):
-        self.browse_release_calls.append({
-            "release_group_mbid": release_group_mbid,
-            "limit": limit,
-            "offset": offset,
-        })
+        self.browse_release_calls.append(
+            {
+                "release_group_mbid": release_group_mbid,
+                "limit": limit,
+                "offset": offset,
+            }
+        )
 
         return self.releases
 
     async def get_release(self, mbid, inc=None):
-        self.release_calls.append({
-            "mbid": mbid,
-            "inc": inc,
-        })
+        self.release_calls.append(
+            {
+                "mbid": mbid,
+                "inc": inc,
+            }
+        )
 
         if (
             self.release_data is not None
-            and self.release_data.get("id", "").casefold()
-            == mbid.casefold()
+            and self.release_data.get("id", "").casefold() == mbid.casefold()
         ):
             return self.release_data
 
@@ -192,9 +185,7 @@ class FakeAlbumTrackRepository:
     async def replace_for_album(self, album_id, associations):
         associations = list(associations)
 
-        self.replace_calls.append(
-            (album_id, associations)
-        )
+        self.replace_calls.append((album_id, associations))
 
         self.associations_by_album[album_id] = associations
 
@@ -336,8 +327,9 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             album_track_repository=self.album_track_repository,
         )
 
-
-    async def test_returns_fresh_local_album_with_tracks_without_musicbrainz_requests(self):
+    async def test_returns_fresh_local_album_with_tracks_without_musicbrainz_requests(
+        self,
+    ):
         local_album = Album(
             mbid=self.release_group_mbid,
             release_mbid=self.selected_release_mbid,
@@ -347,7 +339,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             total_tracks=1,
             average_score=Decimal("4.8"),
             review_count=17,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
         self.album_repository.album = local_album
@@ -394,7 +386,6 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(self.album_repository.metadata_updates, [])
         self.assertEqual(self.track_repository.save_many_calls, [])
         self.assertEqual(self.album_track_repository.replace_calls, [])
-
 
     async def test_resolves_release_group_to_official_release_with_track_data(self):
         result = await self.service.get_album_by_release_group_mbid(
@@ -468,9 +459,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             1,
         )
 
-        associations = (
-            self.album_track_repository.replace_calls[0][1]
-        )
+        associations = self.album_track_repository.replace_calls[0][1]
 
         self.assertEqual(len(associations), 1)
         self.assertEqual(associations[0].position, 1)
@@ -499,9 +488,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         self.album_repository.album = existing_album
 
-        self.track_repository.tracks_by_album[existing_album.id] = [
-            existing_track
-        ]
+        self.track_repository.tracks_by_album[existing_album.id] = [existing_track]
 
         result = await self.service.get_album_by_release_group_mbid(
             self.release_group_mbid,

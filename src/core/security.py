@@ -1,14 +1,16 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
+
 import bcrypt
 import jwt
+
 from .config import settings
-encode_value: str = settings.model_config['env_file_encoding'] 
+
+encode_value: str = settings.model_config["env_file_encoding"]
 
 
 def verify_password(password: str, hashed_password: str) -> bool:
-    return bcrypt.checkpw( # -> Checa se as senhas são iguais
-        password.encode(encode_value),
-        hashed_password.encode(encode_value)
+    return bcrypt.checkpw(  # -> Checa se as senhas são iguais
+        password.encode(encode_value), hashed_password.encode(encode_value)
     )
 
 
@@ -18,19 +20,11 @@ def generate_password_hash(password: str) -> str:
     return hashed.decode(encode_value)
 
 
-def _create_token(
-        data: dict,
-        expires_delta: timedelta,
-        token_type: str
-) -> str:
+def _create_token(data: dict, expires_delta: timedelta, token_type: str) -> str:
     to_encode = data.copy()
-    expire = datetime.now(timezone.utc) + expires_delta
+    expire = datetime.now(UTC) + expires_delta
     to_encode.update({"exp": expire, "type": token_type})
-    return jwt.encode(
-        to_encode,
-        settings.SECRET_KEY,
-        algorithm=settings.ALGORITHM
-    )
+    return jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
 def create_access_token(data: dict):
@@ -44,8 +38,4 @@ def refresh_access_token(data: dict):
 
 
 def decode_token(token: str) -> dict:
-    return jwt.decode(
-        token,
-        settings.SECRET_KEY,
-        algorithms=[settings.ALGORITHM]
-    )
+    return jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])

@@ -1,5 +1,6 @@
-from src.infrastructure.database.album.model import AlbumModel
 from src.domain.album.entity import Album
+from src.infrastructure.database.album.model import AlbumModel
+
 
 class AlbumMapper:
     @staticmethod

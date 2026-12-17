@@ -1,6 +1,5 @@
 import unittest
-
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -10,7 +9,6 @@ from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
 )
-from src.domain.album_track.entity import AlbumTrack
 from src.domain.artist.entity import Artist
 from src.domain.artist.exceptions import ArtistNotFoundException
 from src.domain.track.entity import Track
@@ -29,10 +27,7 @@ class FakeAlbumRepository:
         return None
 
     async def get_by_mbid(self, mbid):
-        if (
-            self.album is not None
-            and self.album.mbid.casefold() == mbid.casefold()
-        ):
+        if self.album is not None and self.album.mbid.casefold() == mbid.casefold():
             return self.album
 
         return None
@@ -41,23 +36,16 @@ class FakeAlbumRepository:
         if (
             self.album is not None
             and self.album.release_mbid is not None
-            and self.album.release_mbid.casefold()
-            == release_mbid.casefold()
+            and self.album.release_mbid.casefold() == release_mbid.casefold()
         ):
             return self.album
 
         return None
 
     async def get_by_mbids(self, mbids):
-        normalized_mbids = {
-            mbid.casefold()
-            for mbid in mbids
-        }
+        normalized_mbids = {mbid.casefold() for mbid in mbids}
 
-        if (
-            self.album is not None
-            and self.album.mbid.casefold() in normalized_mbids
-        ):
+        if self.album is not None and self.album.mbid.casefold() in normalized_mbids:
             return [self.album]
 
         return []
@@ -78,15 +66,17 @@ class FakeAlbumRepository:
         metadata_updated_at,
         release_mbid=None,
     ):
-        self.metadata_updates.append({
-            "album_id": album_id,
-            "artist_id": artist_id,
-            "title": title,
-            "release_date": release_date,
-            "total_tracks": total_tracks,
-            "release_mbid": release_mbid,
-            "metadata_updated_at": metadata_updated_at,
-        })
+        self.metadata_updates.append(
+            {
+                "album_id": album_id,
+                "artist_id": artist_id,
+                "title": title,
+                "release_date": release_date,
+                "total_tracks": total_tracks,
+                "release_mbid": release_mbid,
+                "metadata_updated_at": metadata_updated_at,
+            }
+        )
 
         if self.album is None or self.album.id != album_id:
             return None
@@ -119,15 +109,16 @@ class FakeMusicBrainzClient:
         self.calls = []
 
     async def get_release(self, mbid, inc=None):
-        self.calls.append({
-            "mbid": mbid,
-            "inc": inc,
-        })
+        self.calls.append(
+            {
+                "mbid": mbid,
+                "inc": inc,
+            }
+        )
 
         if (
             self.release_data is not None
-            and self.release_data.get("id", "").casefold()
-            == mbid.casefold()
+            and self.release_data.get("id", "").casefold() == mbid.casefold()
         ):
             return self.release_data
 
@@ -172,9 +163,7 @@ class FakeAlbumTrackRepository:
     async def replace_for_album(self, album_id, associations):
         associations = list(associations)
 
-        self.replace_calls.append(
-            (album_id, associations)
-        )
+        self.replace_calls.append((album_id, associations))
 
         self.associations_by_album[album_id] = associations
 
@@ -188,10 +177,7 @@ class FakeArtistService:
     async def get_artist_by_mbid(self, artist_mbid):
         self.by_mbid_calls.append(artist_mbid)
 
-        if (
-            self.artist is None
-            or self.artist.mbid.casefold() != artist_mbid.casefold()
-        ):
+        if self.artist is None or self.artist.mbid.casefold() != artist_mbid.casefold():
             raise ArtistNotFoundException()
 
         return self.artist
@@ -299,9 +285,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_fetches_and_persists_album_not_in_database(self):
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["mbid"], self.release_group_mbid)
         self.assertEqual(result["release_mbid"], self.album_mbid)
@@ -350,22 +334,16 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             [13000, 187000, 213000],
         )
 
-        self.assertTrue(
-            all(track.album_id is None for track in saved_tracks)
-        )
+        self.assertTrue(all(track.album_id is None for track in saved_tracks))
 
-        self.assertTrue(
-            all(track.position is None for track in saved_tracks)
-        )
+        self.assertTrue(all(track.position is None for track in saved_tracks))
 
         self.assertEqual(
             len(self.album_track_repository.replace_calls),
             1,
         )
 
-        associated_album_id, associations = (
-            self.album_track_repository.replace_calls[0]
-        )
+        associated_album_id, associations = self.album_track_repository.replace_calls[0]
 
         self.assertEqual(associated_album_id, saved_album.id)
         self.assertEqual(len(associations), 3)
@@ -409,16 +387,12 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.release_data["media"][1]["tracks"].append(repeated_track)
         self.release_data["media"][1]["track-count"] = 4
 
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["total_tracks"], 14)
 
         saved_tracks = self.track_repository.save_many_calls[0]
-        associations = (
-            self.album_track_repository.replace_calls[0][1]
-        )
+        associations = self.album_track_repository.replace_calls[0][1]
 
         self.assertEqual(len(saved_tracks), 3)
         self.assertEqual(len(associations), 4)
@@ -456,7 +430,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             total_tracks=13,
             average_score=Decimal("4.8"),
             review_count=20,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
         self.album_repository.album = local_album
@@ -471,9 +445,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["mbid"], self.release_group_mbid)
         self.assertEqual(result["release_mbid"], self.album_mbid)
@@ -504,9 +476,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             total_tracks=10,
             average_score=Decimal("4.6"),
             review_count=12,
-            metadata_updated_at=(
-                datetime.now(timezone.utc) - timedelta(days=31)
-            ),
+            metadata_updated_at=(datetime.now(UTC) - timedelta(days=31)),
         )
 
         self.album_repository.album = old_album
@@ -514,9 +484,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.release_data["title"] = "Updated Title"
         self.release_data["date"] = "2003-03-25"
 
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["title"], "Updated Title")
         self.assertEqual(result["total_tracks"], 13)
@@ -552,9 +520,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.musicbrainz.release_data = None
 
         with self.assertRaises(AlbumNotFoundException):
-            await self.service.get_album_by_mbid(
-                self.album_mbid
-            )
+            await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(self.album_repository.saved, [])
         self.assertEqual(self.track_repository.save_many_calls, [])
@@ -567,9 +533,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.release_data["artist-credit"] = []
 
         with self.assertRaises(AlbumMetadataUnavailableException):
-            await self.service.get_album_by_mbid(
-                self.album_mbid
-            )
+            await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(self.album_repository.saved, [])
         self.assertEqual(self.track_repository.save_many_calls, [])
@@ -584,17 +548,13 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             total_tracks=13,
             average_score=Decimal("4.6"),
             review_count=12,
-            metadata_updated_at=(
-                datetime.now(timezone.utc) - timedelta(days=31)
-            ),
+            metadata_updated_at=(datetime.now(UTC) - timedelta(days=31)),
         )
 
         self.album_repository.album = old_album
         self.musicbrainz.release_data = None
 
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["title"], "Meteora")
         self.assertEqual(result["mbid"], self.release_group_mbid)
@@ -617,14 +577,12 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             title="Meteora",
             release_date="2003-03-25",
             total_tracks=13,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
         self.album_repository.album = local_album
 
-        result = await self.service.get_album_by_mbid(
-            self.album_mbid
-        )
+        result = await self.service.get_album_by_mbid(self.album_mbid)
 
         self.assertEqual(result["title"], "Meteora")
         self.assertEqual(
@@ -643,9 +601,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         )
 
         saved_tracks = self.track_repository.save_many_calls[0]
-        associations = (
-            self.album_track_repository.replace_calls[0][1]
-        )
+        associations = self.album_track_repository.replace_calls[0][1]
 
         self.assertEqual(len(saved_tracks), 3)
         self.assertEqual(len(associations), 3)

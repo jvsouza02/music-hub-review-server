@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -53,16 +53,12 @@ class Album(BaseModel):
         ge=0,
     )
 
-    metadata_updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    metadata_updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     def is_stale(self, ttl_days: int = 30) -> bool:
-        expiration_date = self.metadata_updated_at + timedelta(
-            days=ttl_days
-        )
+        expiration_date = self.metadata_updated_at + timedelta(days=ttl_days)
 
-        return datetime.now(timezone.utc) > expiration_date
+        return datetime.now(UTC) > expiration_date
 
     def refresh_metadata(
         self,
@@ -73,7 +69,7 @@ class Album(BaseModel):
         total_tracks: int,
         release_mbid: str | None = None,
     ) -> "Album":
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
 
         return self.model_copy(
             update={
@@ -82,9 +78,7 @@ class Album(BaseModel):
                 "release_date": release_date,
                 "total_tracks": total_tracks,
                 "release_mbid": (
-                    release_mbid
-                    if release_mbid is not None
-                    else self.release_mbid
+                    release_mbid if release_mbid is not None else self.release_mbid
                 ),
                 "metadata_updated_at": now,
             },

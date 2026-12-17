@@ -160,9 +160,7 @@ class RefreshTokenStore:
 
     def __init__(self, redis: RedisClient):
         self._redis = redis
-        self._ttl_seconds = (
-            settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
-        )
+        self._ttl_seconds = settings.REFRESH_TOKEN_EXPIRE_DAYS * 24 * 60 * 60
 
     def _key(self, jti: str) -> str:
         return f"refresh:{jti}"
@@ -198,9 +196,7 @@ class RefreshTokenStore:
                 logger.debug("Refresh token family created.")
                 return jti, family_id
 
-        raise RuntimeError(
-            "Could not create a unique refresh token family."
-        )
+        raise RuntimeError("Could not create a unique refresh token family.")
 
     async def validate_and_rotate(
         self,
@@ -237,9 +233,7 @@ class RefreshTokenStore:
             return new_jti, expected_family_id
 
         if status == -1:
-            logger.warning(
-                "Refresh token reuse detected. Token family revoked."
-            )
+            logger.warning("Refresh token reuse detected. Token family revoked.")
 
         return None
 

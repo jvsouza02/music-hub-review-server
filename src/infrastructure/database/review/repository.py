@@ -5,12 +5,12 @@ from uuid import UUID
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domain.review.entity import Review
 from src.domain.review.community_review import (
     CommunityReview,
     CommunityReviewAuthor,
     CommunityReviewTrack,
 )
+from src.domain.review.entity import Review
 from src.domain.review.repository import IReviewRepository
 from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album_track.model import AlbumTrackModel
@@ -189,10 +189,7 @@ class ReviewRepository(IReviewRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            ReviewMapper.to_entity(review)
-            for review in result.scalars().all()
-        ]
+        return [ReviewMapper.to_entity(review) for review in result.scalars().all()]
 
     async def get_by_track(
         self,
@@ -213,10 +210,7 @@ class ReviewRepository(IReviewRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            ReviewMapper.to_entity(review)
-            for review in result.scalars().all()
-        ]
+        return [ReviewMapper.to_entity(review) for review in result.scalars().all()]
 
     async def get_by_album(
         self,
@@ -224,9 +218,8 @@ class ReviewRepository(IReviewRepository):
         limit: int,
         offset: int,
     ) -> list[Review]:
-        album_track_ids = (
-            select(AlbumTrackModel.track_id)
-            .where(AlbumTrackModel.album_id == album_id)
+        album_track_ids = select(AlbumTrackModel.track_id).where(
+            AlbumTrackModel.album_id == album_id
         )
 
         statement = (
@@ -245,10 +238,7 @@ class ReviewRepository(IReviewRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            ReviewMapper.to_entity(review)
-            for review in result.scalars().all()
-        ]
+        return [ReviewMapper.to_entity(review) for review in result.scalars().all()]
 
     async def get_by_user_and_track(
         self,

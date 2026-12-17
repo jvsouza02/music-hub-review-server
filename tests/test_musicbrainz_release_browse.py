@@ -22,10 +22,12 @@ class FakeFetcher:
         self.calls = []
 
     async def fetch(self, endpoint, params=None):
-        self.calls.append({
-            "endpoint": endpoint,
-            "params": params,
-        })
+        self.calls.append(
+            {
+                "endpoint": endpoint,
+                "params": params,
+            }
+        )
 
         return self.response
 
@@ -65,10 +67,12 @@ class MusicBrainzReleaseBrowseTests(unittest.IsolatedAsyncioTestCase):
             }
         ]
 
-        client = self.create_client({
-            "release-count": 1,
-            "releases": expected_releases,
-        })
+        client = self.create_client(
+            {
+                "release-count": 1,
+                "releases": expected_releases,
+            }
+        )
 
         result = await client.browse_releases_by_release_group(
             release_group_mbid,
@@ -95,10 +99,12 @@ class MusicBrainzReleaseBrowseTests(unittest.IsolatedAsyncioTestCase):
     async def test_supports_pagination(self):
         release_group_mbid = "11111111-1111-4111-8111-111111111111"
 
-        client = self.create_client({
-            "release-count": 150,
-            "releases": [],
-        })
+        client = self.create_client(
+            {
+                "release-count": 150,
+                "releases": [],
+            }
+        )
 
         result = await client.browse_releases_by_release_group(
             release_group_mbid,
@@ -123,9 +129,11 @@ class MusicBrainzReleaseBrowseTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result, [])
 
     async def test_returns_empty_list_when_releases_key_is_missing(self):
-        client = self.create_client({
-            "release-count": 0,
-        })
+        client = self.create_client(
+            {
+                "release-count": 0,
+            }
+        )
 
         result = await client.browse_releases_by_release_group(
             "11111111-1111-4111-8111-111111111111",

@@ -327,18 +327,26 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
 
         track_repository = SimpleNamespace(update_aggregation=AsyncMock())
         album_track_repository = SimpleNamespace(
-            get_by_track=AsyncMock(return_value=[
-                SimpleNamespace(album_id=first_album_id, track_id=track_id, position=1),
-                SimpleNamespace(
-                    album_id=second_album_id, track_id=track_id, position=1
-                ),
-            ]),
-            get_by_albums=AsyncMock(return_value=[
-                SimpleNamespace(album_id=first_album_id, track_id=track_id, position=1),
-                SimpleNamespace(
-                    album_id=second_album_id, track_id=track_id, position=1
-                ),
-            ]),
+            get_by_track=AsyncMock(
+                return_value=[
+                    SimpleNamespace(
+                        album_id=first_album_id, track_id=track_id, position=1
+                    ),
+                    SimpleNamespace(
+                        album_id=second_album_id, track_id=track_id, position=1
+                    ),
+                ]
+            ),
+            get_by_albums=AsyncMock(
+                return_value=[
+                    SimpleNamespace(
+                        album_id=first_album_id, track_id=track_id, position=1
+                    ),
+                    SimpleNamespace(
+                        album_id=second_album_id, track_id=track_id, position=1
+                    ),
+                ]
+            ),
         )
         album_repository = SimpleNamespace(
             get_by_ids=AsyncMock(return_value=[first_album, second_album]),
@@ -387,10 +395,12 @@ class AggregationOrchestratorTests(unittest.IsolatedAsyncioTestCase):
             SimpleNamespace(id=album_a_id, artist_id=artist_a_id),
         ]
         album_track_repository = SimpleNamespace(
-            get_by_track=AsyncMock(return_value=[
-                SimpleNamespace(album_id=album_b_id),
-                SimpleNamespace(album_id=album_a_id),
-            ]),
+            get_by_track=AsyncMock(
+                return_value=[
+                    SimpleNamespace(album_id=album_b_id),
+                    SimpleNamespace(album_id=album_a_id),
+                ]
+            ),
         )
 
         async def lock_artists(ids):

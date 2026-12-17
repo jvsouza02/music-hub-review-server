@@ -10,10 +10,11 @@ from src.domain.track.entity import Track
 from src.domain.track.repository import ITrackRepository
 from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.album_track.model import AlbumTrackModel
-from src.infrastructure.database.track.mapper import TrackMapper
-from src.infrastructure.database.track.model import TrackModel
 from src.infrastructure.database.artist.model import ArtistModel
 from src.infrastructure.database.search_utils import escape_like_query
+from src.infrastructure.database.track.mapper import TrackMapper
+from src.infrastructure.database.track.model import TrackModel
+
 
 class TrackRepository(ITrackRepository):
     def __init__(self, session: AsyncSession):
@@ -52,9 +53,7 @@ class TrackRepository(ITrackRepository):
             set_={
                 "title": insert_statement.excluded.title,
                 "duration_ms": insert_statement.excluded.duration_ms,
-                "metadata_updated_at": (
-                    insert_statement.excluded.metadata_updated_at
-                ),
+                "metadata_updated_at": (insert_statement.excluded.metadata_updated_at),
             },
         ).returning(TrackModel)
 
@@ -118,55 +117,37 @@ class TrackRepository(ITrackRepository):
 
         insert_statement = pg_insert(TrackModel).values(values)
 
-        statement = (
-            insert_statement
-            .on_conflict_do_update(
-                index_elements=[TrackModel.mbid],
-                set_={
-                    "title": insert_statement.excluded.title,
-                    "duration_ms": insert_statement.excluded.duration_ms,
-                    "metadata_updated_at": (
-                        insert_statement.excluded.metadata_updated_at
-                    ),
-                },
-            )
-            .returning(TrackModel)
-        )
+        statement = insert_statement.on_conflict_do_update(
+            index_elements=[TrackModel.mbid],
+            set_={
+                "title": insert_statement.excluded.title,
+                "duration_ms": insert_statement.excluded.duration_ms,
+                "metadata_updated_at": (insert_statement.excluded.metadata_updated_at),
+            },
+        ).returning(TrackModel)
 
         result = await self._session.execute(statement)
         saved_models = result.scalars().all()
         saved_tracks_by_mbid = {
-            model.mbid: TrackMapper.to_entity(model)
-            for model in saved_models
+            model.mbid: TrackMapper.to_entity(model) for model in saved_models
         }
 
-        missing_mbids = (
-            unique_tracks_by_mbid.keys() - saved_tracks_by_mbid.keys()
-        )
+        missing_mbids = unique_tracks_by_mbid.keys() - saved_tracks_by_mbid.keys()
         if missing_mbids:
-            raise RuntimeError(
-                "Track upsert did not return all requested recordings."
-            )
+            raise RuntimeError("Track upsert did not return all requested recordings.")
 
-        return [
-            saved_tracks_by_mbid[mbid]
-            for mbid in unique_tracks_by_mbid
-        ]
+        return [saved_tracks_by_mbid[mbid] for mbid in unique_tracks_by_mbid]
 
     async def lock_by_id_for_update(self, track_id: UUID) -> bool:
         statement = (
-            select(TrackModel.id)
-            .where(TrackModel.id == track_id)
-            .with_for_update()
+            select(TrackModel.id).where(TrackModel.id == track_id).with_for_update()
         )
 
         result = await self._session.execute(statement)
         return result.scalar_one_or_none() is not None
 
     async def get_by_id(self, track_id: UUID) -> Track | None:
-        statement = select(TrackModel).where(
-            TrackModel.id == track_id
-        )
+        statement = select(TrackModel).where(TrackModel.id == track_id)
 
         result = await self._session.execute(statement)
         track_model = result.scalar_one_or_none()
@@ -222,9 +203,7 @@ class TrackRepository(ITrackRepository):
         )
 
     async def get_by_mbid(self, mbid: str) -> Track | None:
-        statement = select(TrackModel).where(
-            TrackModel.mbid == mbid
-        )
+        statement = select(TrackModel).where(TrackModel.mbid == mbid)
 
         result = await self._session.execute(statement)
         track_model = result.scalar_one_or_none()
@@ -238,15 +217,12 @@ class TrackRepository(ITrackRepository):
         if not mbids:
             return []
 
-        statement = select(TrackModel).where(
-            TrackModel.mbid.in_(mbids)
-        )
+        statement = select(TrackModel).where(TrackModel.mbid.in_(mbids))
 
         result = await self._session.execute(statement)
 
         return [
-            TrackMapper.to_entity(track_model)
-            for track_model in result.scalars().all()
+            TrackMapper.to_entity(track_model) for track_model in result.scalars().all()
         ]
 
     async def get_by_mbids_with_album_mbids(
@@ -377,39 +353,26 @@ class TrackRepository(ITrackRepository):
     ) -> None:
         positions = [track.position for track in tracks]
 
-        if any(
-            position is None or position < 1
-            for position in positions
-        ):
-            raise ValueError(
-                "Every album track must have a positive position."
-            )
+        if any(position is None or position < 1 for position in positions):
+            raise ValueError("Every album track must have a positive position.")
 
         if len(positions) != len(set(positions)):
-            raise ValueError(
-                "Album track positions must be unique."
-            )
+            raise ValueError("Album track positions must be unique.")
 
         if any(
             track.album_id is not None and track.album_id != album_id
             for track in tracks
         ):
-            raise ValueError(
-                "All tracks must belong to the album being synchronized."
-            )
+            raise ValueError("All tracks must belong to the album being synchronized.")
 
         lock_statement = (
-            select(AlbumModel.id)
-            .where(AlbumModel.id == album_id)
-            .with_for_update()
+            select(AlbumModel.id).where(AlbumModel.id == album_id).with_for_update()
         )
 
         lock_result = await self._session.execute(lock_statement)
 
         if lock_result.scalar_one_or_none() is None:
-            raise ValueError(
-                f"Album {album_id} does not exist."
-            )
+            raise ValueError(f"Album {album_id} does not exist.")
 
         unique_tracks: dict[str, Track] = {}
         for track in tracks:
@@ -430,26 +393,19 @@ class TrackRepository(ITrackRepository):
             ]
 
             insert_statement = pg_insert(TrackModel).values(track_values)
-            upsert_statement = (
-                insert_statement
-                .on_conflict_do_update(
-                    index_elements=[TrackModel.mbid],
-                    set_={
-                        "title": insert_statement.excluded.title,
-                        "duration_ms": insert_statement.excluded.duration_ms,
-                        "metadata_updated_at": (
-                            insert_statement.excluded.metadata_updated_at
-                        ),
-                    },
-                )
-                .returning(TrackModel.id, TrackModel.mbid)
-            )
+            upsert_statement = insert_statement.on_conflict_do_update(
+                index_elements=[TrackModel.mbid],
+                set_={
+                    "title": insert_statement.excluded.title,
+                    "duration_ms": insert_statement.excluded.duration_ms,
+                    "metadata_updated_at": (
+                        insert_statement.excluded.metadata_updated_at
+                    ),
+                },
+            ).returning(TrackModel.id, TrackModel.mbid)
 
             result = await self._session.execute(upsert_statement)
-            track_ids_by_mbid = {
-                mbid: track_id
-                for track_id, mbid in result.all()
-            }
+            track_ids_by_mbid = {mbid: track_id for track_id, mbid in result.all()}
 
             missing_mbids = unique_tracks.keys() - track_ids_by_mbid.keys()
             if missing_mbids:
@@ -457,9 +413,8 @@ class TrackRepository(ITrackRepository):
                     "Track synchronization did not return all recordings."
                 )
 
-        delete_statement = (
-            delete(AlbumTrackModel)
-            .where(AlbumTrackModel.album_id == album_id)
+        delete_statement = delete(AlbumTrackModel).where(
+            AlbumTrackModel.album_id == album_id
         )
 
         await self._session.execute(delete_statement)
@@ -548,7 +503,11 @@ class TrackRepository(ITrackRepository):
             .order_by(
                 case(
                     (func.lower(TrackModel.title) == normalized_casefold, 0),
-                    (func.lower(ranked_associations.c.artist_name) == normalized_casefold, 1),
+                    (
+                        func.lower(ranked_associations.c.artist_name)
+                        == normalized_casefold,
+                        1,
+                    ),
                     else_=2,
                 ),
                 case(
@@ -607,8 +566,7 @@ class TrackRepository(ITrackRepository):
         result = await self._session.execute(statement)
 
         return [
-            TrackMapper.to_entity(track_model)
-            for track_model in result.scalars().all()
+            TrackMapper.to_entity(track_model) for track_model in result.scalars().all()
         ]
 
     async def get_all_with_album_mbids(
@@ -729,9 +687,7 @@ class TrackRepository(ITrackRepository):
 
     async def delete(self, track_id: UUID) -> bool:
         statement = (
-            delete(TrackModel)
-            .where(TrackModel.id == track_id)
-            .returning(TrackModel.id)
+            delete(TrackModel).where(TrackModel.id == track_id).returning(TrackModel.id)
         )
 
         result = await self._session.execute(statement)

@@ -1,5 +1,7 @@
-from fastapi import HTTPException, status, Request
+from fastapi import HTTPException, Request, status
+
 from src.infrastructure.cache.redis_client import RedisClient
+
 
 class RateLimiter:
     def __init__(self, max_requests: int, window_seconds: int):
@@ -24,15 +26,14 @@ class RateLimiter:
         cache_key = f"rate_limit:{client_ip}:{request.url.path}"
 
         is_allowed = await redis.eval(
-            self.lua_script,
-            1,                  
-            cache_key,            
-            self.window_seconds,  
-            self.max_requests     
+            self.lua_script, 1, cache_key, self.window_seconds, self.max_requests
         )
 
         if is_allowed == 0:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                detail=f"Rate limit excedido. Máximo de {self.max_requests} requisições a cada {self.window_seconds} segundos."
+                detail=(
+                    f"Rate limit excedido. Máximo de {self.max_requests} "
+                    f"requisições a cada {self.window_seconds} segundos."
+                ),
             )

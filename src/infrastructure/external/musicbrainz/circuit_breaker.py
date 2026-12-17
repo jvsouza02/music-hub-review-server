@@ -26,7 +26,7 @@ class CircuitBreaker:
                     logger.info("CircuitBreaker: HALF_OPEN")
                 else:
                     raise CircuitOpenError("Circuit Breaker OPEN")
-                
+
         try:
             result = await coro(*args, **kwargs)
 

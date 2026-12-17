@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
@@ -35,10 +35,7 @@ class ReviewRepositoryTests(IsolatedAsyncioTestCase):
         self.assertIsNotNone(index)
         self.assertTrue(index.unique)
 
-        column_names = [
-            column.name
-            for column in index.columns
-        ]
+        column_names = [column.name for column in index.columns]
 
         self.assertEqual(
             column_names,
@@ -146,7 +143,7 @@ class ReviewRepositoryTests(IsolatedAsyncioTestCase):
         track_mbid = str(uuid4())
         album_mbid = str(uuid4())
         artist_mbid = str(uuid4())
-        created_at = datetime.now(timezone.utc)
+        created_at = datetime.now(UTC)
 
         row = {
             "review_id": review_id,

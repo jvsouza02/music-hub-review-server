@@ -15,6 +15,7 @@ from src.infrastructure.database.track.repository import TrackRepository
 from src.presentation.api.v1.artist.deps import get_artist_service
 from src.presentation.api.v1.deps import get_musicbrainz_client
 
+
 async def get_album_service(
     session: Annotated[AsyncSession, Depends(get_db, scope="function")],
     musicbrainz_client: Annotated[

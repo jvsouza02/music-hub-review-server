@@ -5,27 +5,21 @@ from uuid import UUID
 
 from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.application.musicbrainz_search import build_fielded_phrase_query
-from src.domain.track.entity import Track
 from src.domain.track.exceptions import TrackNotFoundException
 from src.domain.track.repository import ITrackRepository
 
 logger = logging.getLogger(__name__)
 
 
-class TrackService():
+class TrackService:
     def __init__(
-            self,
-            track_repository: ITrackRepository,
-            musicbrainz_client: IMusicBrainzClient
+        self, track_repository: ITrackRepository, musicbrainz_client: IMusicBrainzClient
     ):
         self._track_repository = track_repository
         self._musicbrainz_client = musicbrainz_client
 
-
     async def get_track_by_id(self, track_id: UUID) -> dict[str, Any]:
-        result = await self._track_repository.get_by_id_with_album_mbid(
-            track_id
-        )
+        result = await self._track_repository.get_by_id_with_album_mbid(track_id)
 
         if result is None:
             raise TrackNotFoundException()
@@ -37,20 +31,16 @@ class TrackService():
             "album_mbid": album_mbid,
         }
 
-
     async def get_track_by_mbid(self, track_mbid: str) -> dict:
         mbz_data = await self._musicbrainz_client.get_recording(
-            track_mbid,
-            inc="releases artists release-groups"
+            track_mbid, inc="releases artists release-groups"
         )
 
         if mbz_data is None:
             raise TrackNotFoundException()
 
-        local_tracks = (
-            await self._track_repository.get_by_mbids_with_album_mbids(
-                [track_mbid]
-            )
+        local_tracks = await self._track_repository.get_by_mbids_with_album_mbids(
+            [track_mbid]
         )
 
         if local_tracks:
@@ -59,9 +49,7 @@ class TrackService():
             local_track = None
             local_album_mbid = None
 
-        artist_name = self._extract_artist_name(
-            mbz_data.get("artist-credit") or []
-        )
+        artist_name = self._extract_artist_name(mbz_data.get("artist-credit") or [])
 
         releases = mbz_data.get("releases") or []
         release = releases[0] if releases else {}
@@ -78,10 +66,9 @@ class TrackService():
                     recording = release_track.get("recording") or {}
 
                     if recording.get("id") == track_mbid:
-                        raw_position = (
-                            release_track.get("position")
-                            or release_track.get("number")
-                        )
+                        raw_position = release_track.get(
+                            "position"
+                        ) or release_track.get("number")
 
                         try:
                             position = int(raw_position)
@@ -100,7 +87,8 @@ class TrackService():
             "id": local_track.id if local_track else None,
             "mbid": mbz_data["id"],
             "album_id": local_track.album_id if local_track else None,
-            "album_mbid": local_album_mbid or self._extract_release_group_mbid(
+            "album_mbid": local_album_mbid
+            or self._extract_release_group_mbid(
                 releases, mbz_data.get("release-groups")
             ),
             "title": mbz_data["title"],
@@ -116,7 +104,6 @@ class TrackService():
             "review_count": local_track.review_count if local_track else 0,
         }
 
-
     async def search_local_tracks(self, query: str) -> list[dict]:
         started_at = time.perf_counter()
         normalized_query = " ".join(query.split())
@@ -129,7 +116,8 @@ class TrackService():
         )
 
         logger.info(
-            "Catalog local search completed entity=recording result_count=%d total_ms=%.1f",
+            "Catalog local search completed "
+            "entity=recording result_count=%d total_ms=%.1f",
             len(local_tracks),
             (time.perf_counter() - started_at) * 1_000,
         )
@@ -151,42 +139,36 @@ class TrackService():
             for track, album_mbid, album_title, artist_name in local_tracks
         ]
 
-
     async def search_tracks(self, query: str) -> list[dict]:
         normalized_query = " ".join(query.split())
         smart_query = self._build_smart_query(normalized_query)
 
         if not smart_query:
             logger.info(
-                "Catalog search completed entity=recording result_count=0 total_ms=0.0 reason=empty_query"
+                "Catalog search completed entity=recording "
+                "result_count=0 total_ms=0.0 reason=empty_query"
             )
             return []
 
         started_at = time.perf_counter()
         mbz_results = await self._musicbrainz_client.search(
-            query=smart_query,
-            entity_type="recording",
-            limit=25
+            query=smart_query, entity_type="recording", limit=25
         )
 
         if not mbz_results:
             logger.info(
-                "Catalog search completed entity=recording result_count=0 total_ms=%.1f",
+                "Catalog search completed entity=recording "
+                "result_count=0 total_ms=%.1f",
                 (time.perf_counter() - started_at) * 1_000,
             )
             return []
 
         mbids = [item["id"] for item in mbz_results]
 
-        local_tracks = (
-            await self._track_repository.get_by_mbids_with_album_mbids(
-                mbids
-            )
-        )
+        local_tracks = await self._track_repository.get_by_mbids_with_album_mbids(mbids)
 
         local_tracks_map = {
-            track.mbid: (track, album_mbid)
-            for track, album_mbid in local_tracks
+            track.mbid: (track, album_mbid) for track, album_mbid in local_tracks
         }
 
         results = []
@@ -196,19 +178,13 @@ class TrackService():
 
             artist_credit = item.get("artist-credit", [{}])
             artist_name = (
-                artist_credit[0].get("name")
-                if artist_credit
-                else "Unknown Artist"
+                artist_credit[0].get("name") if artist_credit else "Unknown Artist"
             )
 
             releases = item.get("releases") or []
             release = releases[0] if releases else {}
 
-            album_name = (
-                release.get("title")
-                if releases
-                else "Single/Unknown"
-            )
+            album_name = release.get("title") if releases else "Single/Unknown"
 
             local_track_data = local_tracks_map.get(mbid)
 
@@ -218,25 +194,22 @@ class TrackService():
                 local_track = None
                 local_album_mbid = None
 
-            results.append({
-                "mbid": mbid,
-                "title": item.get("title"),
-                "artist_name": artist_name,
-                "album_title": album_name,
-                "album_mbid": local_album_mbid or self._extract_release_group_mbid(
-                    releases, item.get("release-groups")
-                ),
-                "average_score": (
-                    local_track.average_score
-                    if local_track
-                    else None
-                ),
-                "review_count": (
-                    local_track.review_count
-                    if local_track
-                    else 0
-                ),
-            })
+            results.append(
+                {
+                    "mbid": mbid,
+                    "title": item.get("title"),
+                    "artist_name": artist_name,
+                    "album_title": album_name,
+                    "album_mbid": local_album_mbid
+                    or self._extract_release_group_mbid(
+                        releases, item.get("release-groups")
+                    ),
+                    "average_score": (
+                        local_track.average_score if local_track else None
+                    ),
+                    "review_count": (local_track.review_count if local_track else 0),
+                }
+            )
 
         exact_matches = [
             result
@@ -262,11 +235,8 @@ class TrackService():
 
         return results
 
-
     async def get_track_by_album(self, album_id: UUID) -> list[dict[str, Any]]:
-        tracks = await self._track_repository.get_by_album_with_album_mbid(
-             album_id
-        )
+        tracks = await self._track_repository.get_by_album_with_album_mbid(album_id)
 
         return [
             {
@@ -276,16 +246,8 @@ class TrackService():
             for track, album_mbid in tracks
         ]
 
-
-    async def get_all_tracks(
-        self,
-        limit: int,
-        offset: int
-    ) -> list[dict[str, Any]]:
-        tracks = await self._track_repository.get_all_with_album_mbids(
-            limit,
-            offset
-        )
+    async def get_all_tracks(self, limit: int, offset: int) -> list[dict[str, Any]]:
+        tracks = await self._track_repository.get_all_with_album_mbids(limit, offset)
 
         return [
             {
@@ -294,7 +256,6 @@ class TrackService():
             }
             for track, album_mbid in tracks
         ]
-
 
     def _build_smart_query(self, user_query: str) -> str:
         normalized_query = " ".join(user_query.split())
@@ -306,7 +267,6 @@ class TrackService():
             normalized_query,
             fields=("recording", "artistname", "artist", "release"),
         )
-
 
     @staticmethod
     def _extract_release_group_mbid(
@@ -331,9 +291,7 @@ class TrackService():
 
         if isinstance(release_groups, list):
             candidates.extend(
-                group.get("id")
-                for group in release_groups
-                if isinstance(group, dict)
+                group.get("id") for group in release_groups if isinstance(group, dict)
             )
 
         for candidate in candidates:
@@ -346,7 +304,6 @@ class TrackService():
                 continue
 
         return None
-
 
     @staticmethod
     def _extract_artist_name(artist_credit: list) -> str:
@@ -365,4 +322,3 @@ class TrackService():
             parts.append(f"{name}{credit.get('joinphrase', '')}")
 
         return "".join(parts).strip() or "Unknown Artist"
-

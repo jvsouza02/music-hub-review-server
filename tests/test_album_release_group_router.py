@@ -42,9 +42,7 @@ class AlbumReleaseGroupRouterTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        self.app.dependency_overrides[get_album_service] = (
-            lambda: self.album_service
-        )
+        self.app.dependency_overrides[get_album_service] = lambda: self.album_service
 
         self.client = AsyncClient(
             transport=ASGITransport(app=self.app),

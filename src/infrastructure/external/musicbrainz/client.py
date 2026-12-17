@@ -15,7 +15,6 @@ from .circuit_breaker import CircuitBreaker, CircuitOpenError
 from .http_fetcher import MusicBrainzFetcher
 from .token_bucket import TokenBucket
 
-
 logger = logging.getLogger(__name__)
 
 
@@ -35,15 +34,11 @@ class MusicBrainzClient(IMusicBrainzClient):
     ):
         self.base_url = base_url.rstrip("/")
 
-        user_agent_name = "".join(
-            word.capitalize()
-            for word in app_name.split()
-        )
+        user_agent_name = "".join(word.capitalize() for word in app_name.split())
 
         self.headers = {
             "User-Agent": (
-                f"{user_agent_name}/{app_version} "
-                f"({contact_email.strip()})"
+                f"{user_agent_name}/{app_version} ({contact_email.strip()})"
             ),
             "Accept": "application/json",
         }
@@ -150,13 +145,17 @@ class MusicBrainzClient(IMusicBrainzClient):
                 parsed_data = json.loads(cached_data)
             except json.JSONDecodeError:
                 logger.warning(
-                    "MusicBrainz Redis cache contained invalid JSON; ignoring endpoint=%s.",
+                    "MusicBrainz Redis cache contained invalid JSON; "
+                    "ignoring endpoint=%s.",
                     endpoint,
                 )
                 try:
                     await self._redis.delete(cache_key)
                 except RedisError:
-                    logger.debug("Unable to delete invalid MusicBrainz cache entry.", exc_info=True)
+                    logger.debug(
+                        "Unable to delete invalid MusicBrainz cache entry.",
+                        exc_info=True,
+                    )
             else:
                 self._local_cache.set(
                     cache_key,
@@ -205,14 +204,16 @@ class MusicBrainzClient(IMusicBrainzClient):
                     )
                 except RedisError:
                     logger.warning(
-                        "MusicBrainz Redis cache write failed; returning upstream data for endpoint=%s.",
+                        "MusicBrainz Redis cache write failed; returning "
+                        "upstream data for endpoint=%s.",
                         endpoint,
                         exc_info=True,
                     )
 
             elapsed_ms = (time.perf_counter() - started_at) * 1_000
             logger.info(
-                "MusicBrainz cache miss completed endpoint=%s elapsed_ms=%.1f result_present=%s",
+                "MusicBrainz cache miss completed "
+                "endpoint=%s elapsed_ms=%.1f result_present=%s",
                 endpoint,
                 elapsed_ms,
                 data is not None,

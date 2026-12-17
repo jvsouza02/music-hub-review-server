@@ -1,21 +1,13 @@
 import asyncio
 from logging.config import fileConfig
 
-from alembic import context
+from sqlalchemy import pool
 from sqlalchemy.engine import Connection
 from sqlalchemy.ext.asyncio import async_engine_from_config
-from sqlalchemy import pool
 
+from alembic import context
 from src.core.config import settings
-
 from src.infrastructure.database.base import Base
-from src.infrastructure.database.user.model import UserModel
-from src.infrastructure.database.artist.model import ArtistModel
-from src.infrastructure.database.album.model import AlbumModel
-from src.infrastructure.database.track.model import TrackModel
-from src.infrastructure.database.album_track.model import AlbumTrackModel
-from src.infrastructure.database.review.model import ReviewModel
-
 
 config = context.config
 

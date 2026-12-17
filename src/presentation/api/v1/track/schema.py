@@ -1,7 +1,7 @@
-from pydantic import BaseModel, ConfigDict, Field
 from uuid import UUID
-from typing import Annotated
-from fastapi import Query
+
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class TrackResponse(BaseModel):
     id: UUID
@@ -18,16 +18,20 @@ class TrackResponse(BaseModel):
 
     model_config = ConfigDict(from_attributes=True)
 
+
 class TrackSearchResult(BaseModel):
     mbid: UUID
     title: str
     artist_name: str
     album_title: str | None
     album_mbid: UUID | None = Field(
-        description="MusicBrainz Release Group MBID associated with the track, when known.",
+        description=(
+            "MusicBrainz Release Group MBID associated with the track, when known."
+        ),
     )
     average_score: float | None
     review_count: int | None
+
 
 class TrackDetailsResponse(BaseModel):
     id: UUID | None = None
@@ -37,23 +41,17 @@ class TrackDetailsResponse(BaseModel):
     artist_name: str
     album_title: str | None = None
     album_mbid: UUID | None = Field(
-        description="MusicBrainz Release Group MBID associated with the track, when known.",
+        description=(
+            "MusicBrainz Release Group MBID associated with the track, when known."
+        ),
     )
     position: int | None = None
     duration_ms: int | None = None
     average_score: float | None = None
     review_count: int = 0
 
-class TrackFiltersParams(BaseModel):
-    limit: int = Field(
-        default=20,
-        ge=1,
-        le=100,
-        description="Quantidade de itens"
-    )
 
-    offset: int = Field(
-        default=0,
-        ge=0,
-        description="Pular X itens"
-    )
+class TrackFiltersParams(BaseModel):
+    limit: int = Field(default=20, ge=1, le=100, description="Quantidade de itens")
+
+    offset: int = Field(default=0, ge=0, description="Pular X itens")

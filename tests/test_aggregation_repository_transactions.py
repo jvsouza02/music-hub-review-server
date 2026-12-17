@@ -1,5 +1,4 @@
 import unittest
-
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -8,9 +7,7 @@ from src.infrastructure.database.artist.repository import ArtistRepository
 from src.infrastructure.database.track.repository import TrackRepository
 
 
-class AggregationRepositoryTransactionTests(
-    unittest.IsolatedAsyncioTestCase
-):
+class AggregationRepositoryTransactionTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
         self.session = MagicMock()
         self.session.execute = AsyncMock()

@@ -1,5 +1,7 @@
-from src.domain.global_exception import GlobalException
 from http import HTTPStatus
+
+from src.domain.global_exception import GlobalException
+
 
 class AlbumNotFoundException(GlobalException):
     def __init__(self, message: str = "Album not found"):

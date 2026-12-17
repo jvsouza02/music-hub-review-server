@@ -1,6 +1,5 @@
 import unittest
-
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import uuid4
 
@@ -10,7 +9,6 @@ from src.domain.artist.exceptions import ArtistNotFoundException
 
 
 class FakeArtistRepository:
-
     def __init__(self, artist=None):
         self.artist = artist
         self.saved = []
@@ -39,13 +37,15 @@ class FakeArtistRepository:
         country,
         metadata_updated_at,
     ):
-        self.metadata_updates.append({
-            "artist_id": artist_id,
-            "name": name,
-            "disambiguation": disambiguation,
-            "country": country,
-            "metadata_updated_at": metadata_updated_at,
-        })
+        self.metadata_updates.append(
+            {
+                "artist_id": artist_id,
+                "name": name,
+                "disambiguation": disambiguation,
+                "country": country,
+                "metadata_updated_at": metadata_updated_at,
+            }
+        )
 
         if self.artist is None or self.artist.id != artist_id:
             return None
@@ -63,7 +63,6 @@ class FakeArtistRepository:
 
 
 class FakeMusicBrainzClient:
-
     def __init__(self, artist_data=None):
         self.artist_data = artist_data
         self.calls = []
@@ -74,18 +73,19 @@ class FakeMusicBrainzClient:
 
 
 class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
-
     async def test_fetches_and_saves_artist_not_in_database(self):
         artist_mbid = str(uuid4())
 
         repository = FakeArtistRepository()
 
-        musicbrainz = FakeMusicBrainzClient({
-            "id": artist_mbid,
-            "name": "Radiohead",
-            "disambiguation": "English rock band",
-            "country": "GB",
-        })
+        musicbrainz = FakeMusicBrainzClient(
+            {
+                "id": artist_mbid,
+                "name": "Radiohead",
+                "disambiguation": "English rock band",
+                "country": "GB",
+            }
+        )
 
         service = ArtistService(repository, musicbrainz)
 
@@ -106,7 +106,7 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
             name="Radiohead",
             average_score=Decimal("4.5"),
             review_count=10,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
         repository = FakeArtistRepository(local_artist)
@@ -128,18 +128,18 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
             country="US",
             average_score=Decimal("4.3"),
             review_count=8,
-            metadata_updated_at=(
-                datetime.now(timezone.utc) - timedelta(days=31)
-            ),
+            metadata_updated_at=(datetime.now(UTC) - timedelta(days=31)),
         )
 
         repository = FakeArtistRepository(old_artist)
 
-        musicbrainz = FakeMusicBrainzClient({
-            "id": artist_mbid,
-            "name": "New Name",
-            "country": "GB",
-        })
+        musicbrainz = FakeMusicBrainzClient(
+            {
+                "id": artist_mbid,
+                "name": "New Name",
+                "country": "GB",
+            }
+        )
 
         service = ArtistService(repository, musicbrainz)
 
@@ -156,10 +156,12 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
 
         repository = FakeArtistRepository()
 
-        musicbrainz = FakeMusicBrainzClient({
-            "id": str(uuid4()),
-            "name": "Different Artist",
-        })
+        musicbrainz = FakeMusicBrainzClient(
+            {
+                "id": str(uuid4()),
+                "name": "Different Artist",
+            }
+        )
 
         service = ArtistService(repository, musicbrainz)
 

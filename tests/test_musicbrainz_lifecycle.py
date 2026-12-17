@@ -9,7 +9,6 @@ from src.presentation.api.v1.deps import get_musicbrainz_client
 
 
 class MusicBrainzLifecycleTests(unittest.IsolatedAsyncioTestCase):
-
     @patch("src.main.MusicBrainzClient")
     async def test_client_is_created_and_closed(
         self,

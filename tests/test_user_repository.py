@@ -40,9 +40,7 @@ class UserRepositoryTests(IsolatedAsyncioTestCase):
 
         self.assertIn("users.id IN", sql)
         bound_user_ids = next(
-            value
-            for value in compiled.params.values()
-            if isinstance(value, list)
+            value for value in compiled.params.values() if isinstance(value, list)
         )
         self.assertEqual(bound_user_ids, [first_id, second_id])
 

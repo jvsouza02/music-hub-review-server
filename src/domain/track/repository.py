@@ -8,64 +8,53 @@ from src.domain.track.entity import Track
 
 class ITrackRepository(ABC):
     @abstractmethod
-    async def save(self, track: Track) -> Track:
-        ...
+    async def save(self, track: Track) -> Track: ...
 
     @abstractmethod
-    async def save_many(self, tracks: list[Track]) -> list[Track]:
-        ...
+    async def save_many(self, tracks: list[Track]) -> list[Track]: ...
 
     @abstractmethod
-    async def get_by_id(self, track_id: UUID) -> Track | None:
-        ...
+    async def get_by_id(self, track_id: UUID) -> Track | None: ...
 
     @abstractmethod
     async def get_by_id_with_album_mbid(
         self,
         track_id: UUID,
-    ) -> tuple[Track, str] | None:
-        ...
+    ) -> tuple[Track, str] | None: ...
 
     @abstractmethod
-    async def get_by_mbid(self, mbid: str) -> Track | None:
-        ...
+    async def get_by_mbid(self, mbid: str) -> Track | None: ...
 
     @abstractmethod
     async def get_by_mbids(
         self,
         mbids: list[str],
-    ) -> list[Track]:
-        ...
+    ) -> list[Track]: ...
 
     @abstractmethod
     async def get_by_mbids_with_album_mbids(
         self,
         mbids: list[str],
-    ) -> list[tuple[Track, str]]:
-        ...
+    ) -> list[tuple[Track, str]]: ...
 
     @abstractmethod
     async def get_by_album(
         self,
         album_id: UUID,
-    ) -> list[Track]:
-        ...
+    ) -> list[Track]: ...
 
     @abstractmethod
     async def get_by_album_with_album_mbid(
         self,
         album_id: UUID,
-    ) -> list[tuple[Track, str]]:
-        ...
+    ) -> list[tuple[Track, str]]: ...
 
     @abstractmethod
     async def sync_album_tracks(
         self,
         album_id: UUID,
         tracks: list[Track],
-    ) -> None:
-        ...
-
+    ) -> None: ...
 
     @abstractmethod
     async def search_local(
@@ -81,16 +70,14 @@ class ITrackRepository(ABC):
         self,
         limit: int,
         offset: int,
-    ) -> list[Track]:
-        ...
+    ) -> list[Track]: ...
 
     @abstractmethod
     async def get_all_with_album_mbids(
         self,
         limit: int,
         offset: int,
-    ) -> list[tuple[Track, str]]:
-        ...
+    ) -> list[tuple[Track, str]]: ...
 
     @abstractmethod
     async def update_metadata(
@@ -100,8 +87,7 @@ class ITrackRepository(ABC):
         title: str,
         duration_ms: int | None,
         metadata_updated_at: datetime,
-    ) -> Track | None:
-        ...
+    ) -> Track | None: ...
 
     @abstractmethod
     async def update_aggregation(
@@ -110,9 +96,7 @@ class ITrackRepository(ABC):
         *,
         average_score: Decimal | None,
         review_count: int,
-    ) -> Track | None:
-        ...
+    ) -> Track | None: ...
 
     @abstractmethod
-    async def delete(self, track_id: UUID) -> bool:
-        ...
+    async def delete(self, track_id: UUID) -> bool: ...

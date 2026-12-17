@@ -8,11 +8,7 @@ _LUCENE_SPECIAL_CHARACTERS = frozenset('+-!(){}[]^"~*?:\\/')
 def escape_lucene_term(value: str) -> str:
     """Escape Lucene syntax characters in one unquoted term."""
     return "".join(
-        (
-            f"\\{character}"
-            if character in _LUCENE_SPECIAL_CHARACTERS
-            else character
-        )
+        (f"\\{character}" if character in _LUCENE_SPECIAL_CHARACTERS else character)
         for character in value
     )
 
@@ -46,6 +42,10 @@ def build_fielded_phrase_query(value: str, fields: tuple[str, ...]) -> str:
     ]
 
     return (
-        "(" + " OR ".join(phrase_clauses) + ")"
-        + " OR (" + " AND ".join(token_clauses) + ")"
+        "("
+        + " OR ".join(phrase_clauses)
+        + ")"
+        + " OR ("
+        + " AND ".join(token_clauses)
+        + ")"
     )

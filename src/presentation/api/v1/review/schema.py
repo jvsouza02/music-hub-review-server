@@ -1,15 +1,20 @@
-from pydantic import BaseModel, Field, ConfigDict, field_validator, model_validator
+from datetime import datetime
 from typing import Annotated, Any
 from uuid import UUID
-from datetime import datetime
+
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+
 
 class ReviewCreateRequest(BaseModel):
     track_mbid: UUID
     score: Annotated[float, Field(ge=0.0, le=5.0, multiple_of=0.5)]
     body: Annotated[str | None, Field(max_length=5000)] = None
 
+
 class ReviewUpdateRequest(BaseModel):
-    new_score_value: Annotated[float, Field(ge=0.0, le=5.0, multiple_of=0.5)] = Field(default=None)
+    new_score_value: Annotated[float, Field(ge=0.0, le=5.0, multiple_of=0.5)] = Field(
+        default=None
+    )
     new_body: Annotated[str | None, Field(max_length=5000)] = None
 
     @model_validator(mode="after")
@@ -18,13 +23,14 @@ class ReviewUpdateRequest(BaseModel):
             raise ValueError("Informe ao menos um campo para atualizar a avaliação.")
         return self
 
+
 class ReviewResponse(BaseModel):
     id: UUID
     user_id: UUID
     track_id: UUID
     score: float
     body: str | None
-    created_at: datetime |  None
+    created_at: datetime | None
     updated_at: datetime | None
 
     model_config = ConfigDict(from_attributes=True)
@@ -62,15 +68,6 @@ class CommunityReviewResponse(BaseModel):
 
 
 class ReviewFiltersParams(BaseModel):
-    limit: int = Field(
-        default=20,
-        ge=1,
-        le=100,
-        description="Quantidade de itens"
-    )
+    limit: int = Field(default=20, ge=1, le=100, description="Quantidade de itens")
 
-    offset: int = Field(
-        default=0,
-        ge=0,
-        description="Pular X itens"
-    )
+    offset: int = Field(default=0, ge=0, description="Pular X itens")

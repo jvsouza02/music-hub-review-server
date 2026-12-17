@@ -13,8 +13,8 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
-from src.infrastructure.database.base import Base
 from src.infrastructure.database.artist.model import ArtistModel
+from src.infrastructure.database.base import Base
 
 
 class AlbumModel(Base):

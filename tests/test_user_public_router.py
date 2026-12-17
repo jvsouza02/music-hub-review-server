@@ -38,7 +38,11 @@ class PublicUsersRouterTests(IsolatedAsyncioTestCase):
 
         response = await self.client.get(
             "/api/v1/users/public",
-            params=[("ids", str(first_id)), ("ids", str(first_id)), ("ids", str(second_id))],
+            params=[
+                ("ids", str(first_id)),
+                ("ids", str(first_id)),
+                ("ids", str(second_id)),
+            ],
         )
 
         self.assertEqual(response.status_code, 200)

@@ -1,6 +1,7 @@
+from src.domain.music.value_objects.score import Score
 from src.domain.review.entity import Review
 from src.infrastructure.database.review.model import ReviewModel
-from src.domain.music.value_objects.score import Score
+
 
 class ReviewMapper:
     @staticmethod

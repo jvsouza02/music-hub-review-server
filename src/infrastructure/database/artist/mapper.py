@@ -1,6 +1,7 @@
 from src.domain.artist.entity import Artist
 from src.infrastructure.database.artist.model import ArtistModel
 
+
 class ArtistMapper:
     @staticmethod
     def to_entity(model: ArtistModel) -> Artist:

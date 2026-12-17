@@ -22,10 +22,12 @@ class FakeFetcher:
         self.calls = []
 
     async def fetch(self, endpoint, params=None):
-        self.calls.append({
-            "endpoint": endpoint,
-            "params": params,
-        })
+        self.calls.append(
+            {
+                "endpoint": endpoint,
+                "params": params,
+            }
+        )
 
         return self.response
 
@@ -35,9 +37,7 @@ class FakeBreaker:
         return await operation(*args, **kwargs)
 
 
-class MusicBrainzReleaseGroupBrowseTests(
-    unittest.IsolatedAsyncioTestCase
-):
+class MusicBrainzReleaseGroupBrowseTests(unittest.IsolatedAsyncioTestCase):
     def create_client(self, response):
         client = object.__new__(MusicBrainzClient)
 
@@ -64,10 +64,12 @@ class MusicBrainzReleaseGroupBrowseTests(
             },
         ]
 
-        client = self.create_client({
-            "release-group-count": 1,
-            "release-groups": expected_groups,
-        })
+        client = self.create_client(
+            {
+                "release-group-count": 1,
+                "release-groups": expected_groups,
+            }
+        )
 
         result = await client.browse_release_groups_by_artist(
             artist_mbid,
@@ -94,10 +96,12 @@ class MusicBrainzReleaseGroupBrowseTests(
     async def test_supports_pagination(self):
         artist_mbid = "11111111-1111-4111-8111-111111111111"
 
-        client = self.create_client({
-            "release-group-count": 150,
-            "release-groups": [],
-        })
+        client = self.create_client(
+            {
+                "release-group-count": 150,
+                "release-groups": [],
+            }
+        )
 
         result = await client.browse_release_groups_by_artist(
             artist_mbid,
@@ -130,9 +134,11 @@ class MusicBrainzReleaseGroupBrowseTests(
     async def test_returns_empty_list_when_response_has_no_release_groups(self):
         artist_mbid = "11111111-1111-4111-8111-111111111111"
 
-        client = self.create_client({
-            "release-group-count": 0,
-        })
+        client = self.create_client(
+            {
+                "release-group-count": 0,
+            }
+        )
 
         result = await client.browse_release_groups_by_artist(
             artist_mbid,

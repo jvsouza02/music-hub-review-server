@@ -3,8 +3,15 @@ from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock
 from uuid import uuid4
 
-# These tests exercise the HTTP router with a mocked application service. Supply
-# harmless local settings and avoid initializing a real database driver/engine.
+from fastapi import FastAPI
+from httpx import ASGITransport, AsyncClient
+
+from src.domain.user.entity import User
+from src.presentation.api.v1.auth.deps import get_current_user
+from src.presentation.api.v1.rate_limiter import RateLimiter
+from src.presentation.api.v1.review.deps import get_review_service
+from src.presentation.api.v1.review.router import review_router
+
 os.environ.setdefault("PROJECT_NAME", "Music Hub Review Tests")
 os.environ.setdefault("VERSION", "0.1.0")
 os.environ.setdefault("DEBUG", "false")
@@ -16,22 +23,14 @@ os.environ.setdefault("ADMIN_EMAIL", "test@example.com")
 import sqlalchemy.ext.asyncio as sqlalchemy_asyncio
 
 _original_create_async_engine = sqlalchemy_asyncio.create_async_engine
-sqlalchemy_asyncio.create_async_engine = lambda *args, **kwargs: Mock(name="test_engine")
-
-from fastapi import FastAPI
-from httpx import ASGITransport, AsyncClient
-
-from src.presentation.api.v1.review.deps import get_review_service
+sqlalchemy_asyncio.create_async_engine = lambda *args, **kwargs: Mock(
+    name="test_engine"
+)
 
 sqlalchemy_asyncio.create_async_engine = _original_create_async_engine
-from src.presentation.api.v1.review.router import review_router
-from src.presentation.api.v1.auth.deps import get_current_user
-from src.presentation.api.v1.rate_limiter import RateLimiter
-from src.domain.user.entity import User
 
 
 class ReviewRouterTests(IsolatedAsyncioTestCase):
-
     async def asyncSetUp(self):
         self.app = FastAPI()
 
@@ -53,20 +52,14 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
             password="not-a-real-password",
         )
 
-        self.review_service.get_review_by_album = AsyncMock(
-            return_value=[]
-        )
+        self.review_service.get_review_by_album = AsyncMock(return_value=[])
         self.review_service.get_recent_reviews = AsyncMock(return_value=[])
         self.review_service.create_review = AsyncMock()
         self.review_service.update_review = AsyncMock()
         self.review_service.delete_review = AsyncMock()
 
-        self.app.dependency_overrides[get_review_service] = (
-            lambda: self.review_service
-        )
-        self.app.dependency_overrides[get_current_user] = (
-            lambda: self.current_user
-        )
+        self.app.dependency_overrides[get_review_service] = lambda: self.review_service
+        self.app.dependency_overrides[get_current_user] = lambda: self.current_user
 
         # Bypass Redis rate limiting in isolated router tests.
         for route in review_router.routes:
@@ -150,9 +143,7 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
             self.create_review_response(),
         ]
 
-        self.review_service.get_review_by_album.return_value = (
-            expected_reviews
-        )
+        self.review_service.get_review_by_album.return_value = expected_reviews
 
         response = await self.client.get(
             f"/api/v1/reviews/album/{self.album_id}",
@@ -222,7 +213,6 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
 
         self.review_service.get_review_by_album.assert_not_awaited()
 
-
     async def test_gets_current_users_review_for_track(self):
         expected_review = self.create_review_response()
         self.review_service.get_review_by_user_and_track = AsyncMock(
@@ -241,9 +231,7 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
         )
 
     async def test_returns_null_when_current_user_has_not_reviewed_track(self):
-        self.review_service.get_review_by_user_and_track = AsyncMock(
-            return_value=None
-        )
+        self.review_service.get_review_by_user_and_track = AsyncMock(return_value=None)
 
         response = await self.client.get(
             f"/api/v1/reviews/track/{self.track_id}/mine",
@@ -290,7 +278,6 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(response.status_code, 422)
         self.review_service.update_review.assert_not_awaited()
-
 
     async def test_creates_review_through_http_route(self):
         expected_review = self.create_review_response()

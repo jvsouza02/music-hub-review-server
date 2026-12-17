@@ -1,6 +1,6 @@
 import logging
 from collections import defaultdict
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from src.application.review.score_aggregation_service import (
@@ -8,7 +8,6 @@ from src.application.review.score_aggregation_service import (
     ScoreAggregationService,
     TrackScoreData,
 )
-
 
 logger = logging.getLogger(__name__)
 
@@ -29,9 +28,7 @@ class AggregationOrchestrator:
         self._review_repository = review_repository
 
     async def lock_scope_for_track(self, track_id: UUID) -> None:
-        associations = await self._album_track_repository.get_by_track(
-            track_id
-        )
+        associations = await self._album_track_repository.get_by_track(track_id)
         album_ids = sorted(
             {association.album_id for association in associations},
             key=str,
@@ -46,9 +43,7 @@ class AggregationOrchestrator:
         await self._artist_repository.lock_by_ids(artist_ids)
         await self._album_repository.lock_by_ids(album_ids)
 
-        track_locked = await self._track_repository.lock_by_id_for_update(
-            track_id
-        )
+        track_locked = await self._track_repository.lock_by_id_for_update(track_id)
         if not track_locked:
             raise RuntimeError(
                 f"Track {track_id} was not found while locking aggregation."
@@ -88,23 +83,17 @@ class AggregationOrchestrator:
         self,
         track_id: UUID,
     ) -> None:
-        associations = await self._album_track_repository.get_by_track(
-            track_id
-        )
+        associations = await self._album_track_repository.get_by_track(track_id)
         affected_album_ids = sorted(
             {association.album_id for association in associations},
             key=str,
         )
 
-        albums = await self._album_repository.get_by_ids(
-            affected_album_ids
-        )
+        albums = await self._album_repository.get_by_ids(affected_album_ids)
         albums_by_id = {album.id: album for album in albums}
 
         album_associations = (
-            await self._album_track_repository.get_by_albums(
-                affected_album_ids
-            )
+            await self._album_track_repository.get_by_albums(affected_album_ids)
             if affected_album_ids
             else []
         )
@@ -163,14 +152,11 @@ class AggregationOrchestrator:
                     )
                 )
 
-            album_aggregation = (
-                ScoreAggregationService.calculate_album_average(
-                    tracks=album_track_data,
-                    total_tracks=(
-                        album.total_tracks
-                        or len(tracks_by_album.get(album_id, set()))
-                    ),
-                )
+            album_aggregation = ScoreAggregationService.calculate_album_average(
+                tracks=album_track_data,
+                total_tracks=(
+                    album.total_tracks or len(tracks_by_album.get(album_id, set()))
+                ),
             )
 
             if (
@@ -189,9 +175,7 @@ class AggregationOrchestrator:
             return
 
         sorted_artist_ids = sorted(affected_artist_ids, key=str)
-        artists = await self._artist_repository.get_by_ids(
-            sorted_artist_ids
-        )
+        artists = await self._artist_repository.get_by_ids(sorted_artist_ids)
         artist_albums = await self._album_repository.get_by_artist_ids(
             sorted_artist_ids
         )
@@ -207,19 +191,12 @@ class AggregationOrchestrator:
                     reviewed_tracks=album.review_count,
                 )
                 for album in albums_by_artist.get(artist.id, [])
-                if (
-                    album.review_count > 0
-                    and album.average_score is not None
-                )
+                if (album.review_count > 0 and album.average_score is not None)
             ]
 
-            artist_aggregation = (
-                ScoreAggregationService.calculate_artist_average(
-                    albums=artist_album_data,
-                    total_albums=len(
-                        albums_by_artist.get(artist.id, [])
-                    ),
-                )
+            artist_aggregation = ScoreAggregationService.calculate_artist_average(
+                albums=artist_album_data,
+                total_albums=len(albums_by_artist.get(artist.id, [])),
             )
 
             if (
@@ -240,6 +217,6 @@ class AggregationOrchestrator:
         if review_count <= 0:
             return None
 
-        return (
-            score_sum / Decimal(review_count)
-        ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+        return (score_sum / Decimal(review_count)).quantize(
+            Decimal("0.1"), rounding=ROUND_HALF_UP
+        )

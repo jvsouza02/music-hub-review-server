@@ -12,6 +12,7 @@ from src.infrastructure.database.album.model import AlbumModel
 from src.infrastructure.database.artist.model import ArtistModel
 from src.infrastructure.database.search_utils import escape_like_query
 
+
 class AlbumRepository(IAlbumRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -26,9 +27,7 @@ class AlbumRepository(IAlbumRepository):
         return AlbumMapper.to_entity(album_model)
 
     async def get_by_id(self, album_id: UUID) -> Album | None:
-        statement = select(AlbumModel).where(
-            AlbumModel.id == album_id
-        )
+        statement = select(AlbumModel).where(AlbumModel.id == album_id)
 
         result = await self._session.execute(statement)
         album_model = result.scalar_one_or_none()
@@ -50,10 +49,7 @@ class AlbumRepository(IAlbumRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            AlbumMapper.to_entity(model)
-            for model in result.scalars().all()
-        ]
+        return [AlbumMapper.to_entity(model) for model in result.scalars().all()]
 
     async def get_by_artist_ids(
         self,
@@ -74,10 +70,7 @@ class AlbumRepository(IAlbumRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            AlbumMapper.to_entity(model)
-            for model in result.scalars().all()
-        ]
+        return [AlbumMapper.to_entity(model) for model in result.scalars().all()]
 
     async def lock_by_ids(self, album_ids: list[UUID]) -> None:
         if not album_ids:
@@ -93,9 +86,7 @@ class AlbumRepository(IAlbumRepository):
         await self._session.execute(statement)
 
     async def get_by_mbid(self, mbid: str) -> Album | None:
-        statement = select(AlbumModel).where(
-            AlbumModel.mbid == mbid
-        )
+        statement = select(AlbumModel).where(AlbumModel.mbid == mbid)
 
         result = await self._session.execute(statement)
         album_model = result.scalar_one_or_none()
@@ -112,24 +103,19 @@ class AlbumRepository(IAlbumRepository):
         if not albums_mbids:
             return []
 
-        statement = select(AlbumModel).where(
-            AlbumModel.mbid.in_(albums_mbids)
-        )
+        statement = select(AlbumModel).where(AlbumModel.mbid.in_(albums_mbids))
 
         result = await self._session.execute(statement)
 
         return [
-            AlbumMapper.to_entity(album_model)
-            for album_model in result.scalars().all()
+            AlbumMapper.to_entity(album_model) for album_model in result.scalars().all()
         ]
 
     async def get_by_release_mbid(
         self,
         release_mbid: str,
     ) -> Album | None:
-        statement = select(AlbumModel).where(
-            AlbumModel.release_mbid == release_mbid
-        )
+        statement = select(AlbumModel).where(AlbumModel.release_mbid == release_mbid)
 
         result = await self._session.execute(statement)
         album_model = result.scalar_one_or_none()
@@ -146,15 +132,12 @@ class AlbumRepository(IAlbumRepository):
         if not release_mbids:
             return []
 
-        statement = select(AlbumModel).where(
-            AlbumModel.release_mbid.in_(release_mbids)
-        )
+        statement = select(AlbumModel).where(AlbumModel.release_mbid.in_(release_mbids))
 
         result = await self._session.execute(statement)
 
         return [
-            AlbumMapper.to_entity(album_model)
-            for album_model in result.scalars().all()
+            AlbumMapper.to_entity(album_model) for album_model in result.scalars().all()
         ]
 
     async def get_by_artist(
@@ -170,8 +153,7 @@ class AlbumRepository(IAlbumRepository):
         result = await self._session.execute(statement)
 
         return [
-            AlbumMapper.to_entity(album_model)
-            for album_model in result.scalars().all()
+            AlbumMapper.to_entity(album_model) for album_model in result.scalars().all()
         ]
 
     async def search_local(
@@ -237,8 +219,7 @@ class AlbumRepository(IAlbumRepository):
         result = await self._session.execute(statement)
 
         return [
-            AlbumMapper.to_entity(album_model)
-            for album_model in result.scalars().all()
+            AlbumMapper.to_entity(album_model) for album_model in result.scalars().all()
         ]
 
     async def update_metadata(
@@ -305,9 +286,7 @@ class AlbumRepository(IAlbumRepository):
 
     async def delete(self, album_id: UUID) -> bool:
         statement = (
-            delete(AlbumModel)
-            .where(AlbumModel.id == album_id)
-            .returning(AlbumModel.id)
+            delete(AlbumModel).where(AlbumModel.id == album_id).returning(AlbumModel.id)
         )
 
         result = await self._session.execute(statement)

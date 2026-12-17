@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import ROUND_HALF_UP, Decimal
 from typing import NamedTuple
 
 
@@ -38,10 +38,7 @@ class ScoreAggregationService:
             )
 
         coverage = Decimal(reviewed_count) / Decimal(total_tracks)
-        is_visible = (
-            coverage >= min_coverage
-            or reviewed_count >= min_abs_tracks
-        )
+        is_visible = coverage >= min_coverage or reviewed_count >= min_abs_tracks
 
         average = None
         if is_visible and tracks:
@@ -49,14 +46,12 @@ class ScoreAggregationService:
                 (track.score_sum for track in tracks),
                 Decimal("0"),
             )
-            total_reviews = sum(
-                track.review_count for track in tracks
-            )
+            total_reviews = sum(track.review_count for track in tracks)
 
             if total_reviews > 0:
-                average = (
-                    total_score_sum / Decimal(total_reviews)
-                ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                average = (total_score_sum / Decimal(total_reviews)).quantize(
+                    Decimal("0.1"), rounding=ROUND_HALF_UP
+                )
 
         return AggregationResult(
             average=average,
@@ -81,10 +76,7 @@ class ScoreAggregationService:
             )
 
         coverage = Decimal(reviewed_count) / Decimal(total_albums)
-        is_visible = (
-            coverage >= min_coverage
-            or reviewed_count >= min_abs_albums
-        )
+        is_visible = coverage >= min_coverage or reviewed_count >= min_abs_albums
 
         average = None
         if is_visible and albums:
@@ -92,14 +84,12 @@ class ScoreAggregationService:
                 (album.average * album.reviewed_tracks for album in albums),
                 Decimal("0"),
             )
-            total_reviewed_tracks = sum(
-                album.reviewed_tracks for album in albums
-            )
+            total_reviewed_tracks = sum(album.reviewed_tracks for album in albums)
 
             if total_reviewed_tracks > 0:
-                average = (
-                    weighted_sum / Decimal(total_reviewed_tracks)
-                ).quantize(Decimal("0.1"), rounding=ROUND_HALF_UP)
+                average = (weighted_sum / Decimal(total_reviewed_tracks)).quantize(
+                    Decimal("0.1"), rounding=ROUND_HALF_UP
+                )
 
         return AggregationResult(
             average=average,

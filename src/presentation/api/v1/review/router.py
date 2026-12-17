@@ -18,7 +18,6 @@ from .schema import (
     ReviewUpdateRequest,
 )
 
-
 review_router = APIRouter(
     prefix="/reviews",
     tags=["Review"],

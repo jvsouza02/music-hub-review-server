@@ -1,4 +1,4 @@
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
 
@@ -34,13 +34,9 @@ class Track(BaseModel):
         le=5.0,
     )
     review_count: int = Field(default=0, ge=0)
-    metadata_updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    metadata_updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     def is_stale(self, ttl_days: int = 30) -> bool:
-        expiration_date = self.metadata_updated_at + timedelta(
-            days=ttl_days
-        )
+        expiration_date = self.metadata_updated_at + timedelta(days=ttl_days)
 
-        return datetime.now(timezone.utc) > expiration_date
+        return datetime.now(UTC) > expiration_date

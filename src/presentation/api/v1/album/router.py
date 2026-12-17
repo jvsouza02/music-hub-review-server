@@ -18,7 +18,6 @@ from .schema import (
     AlbumSearchResult,
 )
 
-
 album_router = APIRouter(prefix="/albums", tags=["Album"])
 
 
@@ -84,9 +83,7 @@ async def get_album_by_release_group(
     album_service: Annotated[AlbumService, Depends(get_album_service)],
     release_group_mbid: UUID,
 ) -> dict:
-    return await album_service.get_album_by_release_group_mbid(
-        str(release_group_mbid)
-    )
+    return await album_service.get_album_by_release_group_mbid(str(release_group_mbid))
 
 
 @album_router.get(

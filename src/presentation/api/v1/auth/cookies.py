@@ -27,9 +27,7 @@ def set_access_cookie(
     max_age: int | None = None,
 ) -> None:
     effective_max_age = (
-        settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60
-        if max_age is None
-        else max_age
+        settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60 if max_age is None else max_age
     )
 
     _set_cookies(

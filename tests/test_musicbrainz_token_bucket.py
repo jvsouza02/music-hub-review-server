@@ -1,4 +1,5 @@
 import asyncio
+import itertools
 import time
 import unittest
 
@@ -38,8 +39,7 @@ class TokenBucketTests(unittest.IsolatedAsyncioTestCase):
         await asyncio.gather(*(acquire_and_record() for _ in range(3)))
 
         intervals = [
-            later - earlier
-            for earlier, later in zip(acquired_at, acquired_at[1:])
+            later - earlier for earlier, later in itertools.pairwise(acquired_at)
         ]
 
         self.assertEqual(len(intervals), 2)

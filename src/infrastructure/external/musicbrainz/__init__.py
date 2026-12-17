@@ -1,4 +1,4 @@
-from .client import MusicBrainzClient
 from .circuit_breaker import CircuitOpenError
+from .client import MusicBrainzClient
 
-__all__ = ["MusicBrainzClient", "CircuitOpenError"]
+__all__ = ["CircuitOpenError", "MusicBrainzClient"]

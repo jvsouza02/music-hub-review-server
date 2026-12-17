@@ -1,6 +1,7 @@
 from src.domain.artist.entity import Artist
 from src.infrastructure.cache.redis_client import RedisClient
 
+
 class ArtistCache:
     def __init__(self, redis: RedisClient, ttl_seconds: int = 3600):
         self._redis = redis
@@ -15,13 +16,8 @@ class ArtistCache:
 
     async def set(self, mbid: str, artist: Artist) -> None:
         return await self._redis.set(
-            self._key(mbid),
-            artist.model_dump_json(),
-            self._ttl
+            self._key(mbid), artist.model_dump_json(), self._ttl
         )
 
     async def delete(self, mbid: str) -> None:
         return await self._redis.delete(self._key(mbid))
-
-
-    

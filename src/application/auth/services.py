@@ -1,18 +1,17 @@
 import math
 import time
-import jwt
-
 from uuid import UUID
 
-from src.domain.user.repository import IUserRepository
-from src.domain.user.exceptions import InvalidCredentialsException
+import jwt
 
 from src.core.security import (
-    verify_password,
     create_access_token,
-    refresh_access_token,
     decode_token,
+    refresh_access_token,
+    verify_password,
 )
+from src.domain.user.exceptions import InvalidCredentialsException
+from src.domain.user.repository import IUserRepository
 
 from .refresh_token_store import RefreshTokenStore
 
@@ -46,11 +45,13 @@ class AuthService:
 
         jti, family_id = await self._refresh_store.create(user_id)
 
-        refresh = refresh_access_token({
-            "sub": user_id,
-            "jti": jti,
-            "family": family_id,
-        })
+        refresh = refresh_access_token(
+            {
+                "sub": user_id,
+                "jti": jti,
+                "family": family_id,
+            }
+        )
 
         return access, refresh, jti
 
@@ -63,9 +64,7 @@ class AuthService:
         try:
             payload = decode_token(refresh_token)
         except jwt.PyJWTError as exc:
-            raise InvalidCredentialsException(
-                "Invalid refresh token."
-            ) from exc
+            raise InvalidCredentialsException("Invalid refresh token.") from exc
 
         # 2. Confere o tipo e a estrutura do token.
         if payload.get("type") != "refresh":
@@ -77,20 +76,15 @@ class AuthService:
         token_exp = payload.get("exp")
 
         if not all(
-            isinstance(value, str) and value
-            for value in (jti, family_id, subject)
+            isinstance(value, str) and value for value in (jti, family_id, subject)
         ):
-            raise InvalidCredentialsException(
-                "Invalid refresh token structure."
-            )
+            raise InvalidCredentialsException("Invalid refresh token structure.")
 
         if isinstance(token_exp, bool) or not isinstance(
             token_exp,
             (int, float),
         ):
-            raise InvalidCredentialsException(
-                "Invalid refresh token expiration."
-            )
+            raise InvalidCredentialsException("Invalid refresh token expiration.")
 
         try:
             user_uuid = UUID(subject)
@@ -102,9 +96,7 @@ class AuthService:
         used_ttl = math.ceil(token_exp - time.time())
 
         if used_ttl <= 0:
-            raise InvalidCredentialsException(
-                "Refresh token expired."
-            )
+            raise InvalidCredentialsException("Refresh token expired.")
 
         # 3. Verifica se o usuário continua existindo.
         saved_user = await self._user_repository.get_by_id(user_uuid)
@@ -120,20 +112,20 @@ class AuthService:
         )
 
         if not rotation:
-            raise InvalidCredentialsException(
-                "Refresh token invalid or reused."
-            )
+            raise InvalidCredentialsException("Refresh token invalid or reused.")
 
         new_jti, rotated_family_id = rotation
 
         # 5. Emite os novos tokens.
         new_access = create_access_token({"sub": str(user_uuid)})
 
-        new_refresh = refresh_access_token({
-            "sub": str(user_uuid),
-            "jti": new_jti,
-            "family": rotated_family_id,
-        })
+        new_refresh = refresh_access_token(
+            {
+                "sub": str(user_uuid),
+                "jti": new_jti,
+                "family": rotated_family_id,
+            }
+        )
 
         return new_access, new_refresh, new_jti
 

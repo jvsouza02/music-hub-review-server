@@ -118,9 +118,7 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
             self.track_id
         )
         self.review_repository.save.assert_awaited_once()
-        self.run_new_aggregation.assert_awaited_once_with(
-            self.track_id
-        )
+        self.run_new_aggregation.assert_awaited_once_with(self.track_id)
 
     async def test_create_rejects_duplicate_review_for_same_user_and_track(self):
         track = self.make_track()
@@ -146,13 +144,15 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         release_group_mbid = str(uuid4())
         saved_review = self.make_saved_review()
         self.track_repository.get_by_mbid.side_effect = [None, track]
-        self.musicbrainz_client.get_recording.return_value = self.make_recording_data([
-            {
-                "id": release_group_mbid,
-                "primary-type": "Album",
-                "first-release-date": "2000-01-01",
-            },
-        ])
+        self.musicbrainz_client.get_recording.return_value = self.make_recording_data(
+            [
+                {
+                    "id": release_group_mbid,
+                    "primary-type": "Album",
+                    "first-release-date": "2000-01-01",
+                },
+            ]
+        )
         self.review_repository.get_by_user_and_track.return_value = None
         self.review_repository.save.return_value = saved_review
 
@@ -171,10 +171,12 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         self.album_service.get_album_by_release_group_mbid.assert_awaited_once_with(
             release_group_mbid
         )
-        self.track_repository.get_by_mbid.assert_has_awaits([
-            call(self.track_mbid),
-            call(self.track_mbid),
-        ])
+        self.track_repository.get_by_mbid.assert_has_awaits(
+            [
+                call(self.track_mbid),
+                call(self.track_mbid),
+            ]
+        )
         self.track_repository.save.assert_not_awaited()
 
     async def test_create_saves_standalone_recording_without_album_group(self):
@@ -206,14 +208,20 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
     async def test_create_ignores_non_album_release_groups(self):
         track = self.make_track()
         self.track_repository.get_by_mbid.return_value = None
-        self.musicbrainz_client.get_recording.return_value = self.make_recording_data([
-            {
-                "id": str(uuid4()),
-                "primary-type": "Single",
-                "first-release-date": "2000",
-            },
-            {"id": str(uuid4()), "primary-type": "EP", "first-release-date": "2001"},
-        ])
+        self.musicbrainz_client.get_recording.return_value = self.make_recording_data(
+            [
+                {
+                    "id": str(uuid4()),
+                    "primary-type": "Single",
+                    "first-release-date": "2000",
+                },
+                {
+                    "id": str(uuid4()),
+                    "primary-type": "EP",
+                    "first-release-date": "2001",
+                },
+            ]
+        )
         self.track_repository.save.return_value = track
         self.review_repository.get_by_user_and_track.return_value = None
         self.review_repository.save.return_value = self.make_saved_review()
@@ -232,13 +240,15 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         track = self.make_track()
         release_group_mbid = str(uuid4())
         self.track_repository.get_by_mbid.return_value = None
-        self.musicbrainz_client.get_recording.return_value = self.make_recording_data([
-            {
-                "id": release_group_mbid,
-                "primary-type": "Album",
-                "first-release-date": "2000-01-01",
-            },
-        ])
+        self.musicbrainz_client.get_recording.return_value = self.make_recording_data(
+            [
+                {
+                    "id": release_group_mbid,
+                    "primary-type": "Album",
+                    "first-release-date": "2000-01-01",
+                },
+            ]
+        )
         self.album_service.get_album_by_release_group_mbid.side_effect = (
             AlbumMetadataUnavailableException("No usable official release.")
         )
@@ -263,8 +273,8 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         self.track_repository.get_by_mbid.return_value = track
         self.review_repository.get_by_user_and_track.return_value = None
         self.review_repository.save.return_value = self.make_saved_review()
-        self.run_new_aggregation.side_effect = (
-            RuntimeError("Simulated aggregation failure")
+        self.run_new_aggregation.side_effect = RuntimeError(
+            "Simulated aggregation failure"
         )
 
         with self.assertRaisesRegex(RuntimeError, "Simulated aggregation failure"):
@@ -304,9 +314,7 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
             self.review_id,
             {"is_edited": True, "score": Decimal("3.5"), "body": "Updated review"},
         )
-        self.run_updated_aggregation.assert_awaited_once_with(
-            self.track_id
-        )
+        self.run_updated_aggregation.assert_awaited_once_with(self.track_id)
 
     async def test_update_without_score_does_not_lock_or_recalculate(self):
         updated_review = SimpleNamespace(
@@ -382,8 +390,8 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
         )
         self.review_repository.get_by_id.return_value = self.review
         self.review_repository.update.return_value = updated_review
-        self.run_updated_aggregation.side_effect = (
-            RuntimeError("Simulated aggregation failure")
+        self.run_updated_aggregation.side_effect = RuntimeError(
+            "Simulated aggregation failure"
         )
 
         with self.assertRaisesRegex(RuntimeError, "Simulated aggregation failure"):
@@ -407,9 +415,7 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
             self.track_id
         )
         self.review_repository.delete.assert_awaited_once_with(self.review_id)
-        self.run_deleted_aggregation.assert_awaited_once_with(
-            self.track_id
-        )
+        self.run_deleted_aggregation.assert_awaited_once_with(self.track_id)
 
     async def test_non_owner_cannot_delete_review(self):
         self.review_repository.get_by_id.return_value = self.review
@@ -439,8 +445,8 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
     async def test_delete_propagates_aggregation_failure(self):
         self.review_repository.get_by_id.return_value = self.review
         self.review_repository.delete.return_value = True
-        self.run_deleted_aggregation.side_effect = (
-            RuntimeError("Simulated aggregation failure")
+        self.run_deleted_aggregation.side_effect = RuntimeError(
+            "Simulated aggregation failure"
         )
 
         with self.assertRaisesRegex(RuntimeError, "Simulated aggregation failure"):
@@ -450,7 +456,6 @@ class ReviewServiceTests(IsolatedAsyncioTestCase):
             )
 
         self.review_repository.delete.assert_awaited_once_with(self.review_id)
-
 
     async def test_get_review_by_user_and_track_delegates_to_repository(self):
         self.review_repository.get_by_user_and_track.return_value = self.review

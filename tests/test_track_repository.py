@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -38,7 +38,7 @@ class TrackRepositoryTests(unittest.IsolatedAsyncioTestCase):
             average_score=None,
             review_count=0,
             album_id=None,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
     async def test_get_all_with_album_mbids_paginates_unique_tracks(self):

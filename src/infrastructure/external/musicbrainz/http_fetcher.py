@@ -1,12 +1,11 @@
 import logging
 import math
 import random
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from email.utils import parsedate_to_datetime
 from time import perf_counter
 
 import httpx
-
 from tenacity import (
     retry,
     retry_if_exception,
@@ -15,7 +14,6 @@ from tenacity import (
 )
 
 from .token_bucket import TokenBucket
-
 
 logger = logging.getLogger(__name__)
 
@@ -66,9 +64,9 @@ def _parse_retry_after(
         retry_at = parsedate_to_datetime(value)
 
         if retry_at.tzinfo is None:
-            retry_at = retry_at.replace(tzinfo=timezone.utc)
+            retry_at = retry_at.replace(tzinfo=UTC)
 
-        current_time = now or datetime.now(timezone.utc)
+        current_time = now or datetime.now(UTC)
 
         return max(
             0.0,
@@ -91,9 +89,7 @@ def _retry_wait(retry_state) -> float:
         return fallback_delay
 
     response = exception.response
-    retry_after = _parse_retry_after(
-        response.headers.get("Retry-After")
-    )
+    retry_after = _parse_retry_after(response.headers.get("Retry-After"))
 
     if retry_after is None:
         return fallback_delay
@@ -165,7 +161,8 @@ class MusicBrainzFetcher:
         except Exception:
             request_ms = (perf_counter() - request_started) * 1_000
             logger.warning(
-                "MusicBrainz request failed endpoint=%s queue_wait_ms=%.1f request_ms=%.1f",
+                "MusicBrainz request failed "
+                "endpoint=%s queue_wait_ms=%.1f request_ms=%.1f",
                 endpoint,
                 queue_wait_ms,
                 request_ms,

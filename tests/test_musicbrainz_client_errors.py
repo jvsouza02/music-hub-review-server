@@ -5,11 +5,11 @@ import httpx
 from redis.exceptions import RedisError
 
 from src.domain.music.exceptions import MusicCatalogUnavailableException
+from src.infrastructure.external.musicbrainz.cache import SimpleTTLCache
 from src.infrastructure.external.musicbrainz.circuit_breaker import (
     CircuitOpenError,
 )
 from src.infrastructure.external.musicbrainz.client import MusicBrainzClient
-from src.infrastructure.external.musicbrainz.cache import SimpleTTLCache
 from src.infrastructure.external.musicbrainz.http_fetcher import _should_retry
 
 
@@ -114,13 +114,9 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
             with self.subTest(status_code=status_code):
                 error = create_http_error(status_code)
 
-                client = self.create_client(
-                    FakeFetcher(error=error)
-                )
+                client = self.create_client(FakeFetcher(error=error))
 
-                with self.assertRaises(
-                    MusicCatalogUnavailableException
-                ) as context:
+                with self.assertRaises(MusicCatalogUnavailableException) as context:
                     await client._get("artist/test", None)
 
                 self.assertEqual(context.exception.status_code, 503)
@@ -136,13 +132,9 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
             request=request,
         )
 
-        client = self.create_client(
-            FakeFetcher(error=error)
-        )
+        client = self.create_client(FakeFetcher(error=error))
 
-        with self.assertRaises(
-            MusicCatalogUnavailableException
-        ) as context:
+        with self.assertRaises(MusicCatalogUnavailableException) as context:
             await client._get("artist/test", None)
 
         self.assertEqual(context.exception.status_code, 503)
@@ -158,26 +150,18 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
             request=request,
         )
 
-        client = self.create_client(
-            FakeFetcher(error=error)
-        )
+        client = self.create_client(FakeFetcher(error=error))
 
-        with self.assertRaises(
-            MusicCatalogUnavailableException
-        ):
+        with self.assertRaises(MusicCatalogUnavailableException):
             await client._get("artist/test", None)
 
     async def test_translates_open_circuit_breaker(self):
         client = self.create_client(
             FakeFetcher(),
-            breaker=FakeBreaker(
-                error=CircuitOpenError("Circuit Breaker OPEN")
-            ),
+            breaker=FakeBreaker(error=CircuitOpenError("Circuit Breaker OPEN")),
         )
 
-        with self.assertRaises(
-            MusicCatalogUnavailableException
-        ) as context:
+        with self.assertRaises(MusicCatalogUnavailableException) as context:
             await client._get("artist/test", None)
 
         self.assertEqual(context.exception.status_code, 503)
@@ -185,9 +169,7 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
     async def test_does_not_translate_unrelated_client_errors(self):
         error = create_http_error(400)
 
-        client = self.create_client(
-            FakeFetcher(error=error)
-        )
+        client = self.create_client(FakeFetcher(error=error))
 
         with self.assertRaises(httpx.HTTPStatusError) as context:
             await client._get("artist/test", None)
@@ -205,15 +187,11 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
 
         client = self.create_client(fetcher)
 
-        first_request = asyncio.create_task(
-            client._get("artist/test", None)
-        )
+        first_request = asyncio.create_task(client._get("artist/test", None))
 
         await asyncio.wait_for(started.wait(), timeout=2)
 
-        second_request = asyncio.create_task(
-            client._get("artist/test", None)
-        )
+        second_request = asyncio.create_task(client._get("artist/test", None))
 
         await asyncio.sleep(0)
 
@@ -229,7 +207,6 @@ class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(first_result, second_result)
         self.assertEqual(fetcher.calls, 1)
-
 
     async def test_redis_read_failure_bypasses_cache(self):
         fetcher = FakeFetcher()

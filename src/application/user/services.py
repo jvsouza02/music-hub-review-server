@@ -1,9 +1,11 @@
-# importar entidade, interface de repositorio, exceptions e security para gerar senha hash
+# Import user types, repository contracts, exceptions, and password hashing.
+from uuid import UUID
+
 from src.core.security import generate_password_hash
 from src.domain.user.entity import User
 from src.domain.user.exceptions import UserNotFoundException
 from src.domain.user.repository import IUserRepository
-from uuid import UUID
+
 
 class UserService:
     def __init__(self, repository: IUserRepository):
@@ -22,7 +24,6 @@ class UserService:
 
         return saved_user
 
-
     async def get_user(self, user_id: UUID) -> User:
         saved_user = await self._user_repository.get_by_id(user_id)
 
@@ -31,7 +32,6 @@ class UserService:
 
         return saved_user
 
-
     async def get_public_users(self, user_ids: list[UUID]) -> list[User]:
         unique_user_ids = list(dict.fromkeys(user_ids))
         if not unique_user_ids:
@@ -39,13 +39,11 @@ class UserService:
 
         return await self._user_repository.get_by_ids(unique_user_ids)
 
-
     async def get_users(self) -> list[User]:
         return await self._user_repository.get_all()
-    
 
     async def edit_user(self, user_id: UUID, **update_data) -> User:
-        if "password" in update_data and update_data["password"]:
+        if update_data.get("password"):
             update_data["password"] = generate_password_hash(update_data["password"])
 
         updated_user = await self._user_repository.update(user_id, update_data)
@@ -55,7 +53,6 @@ class UserService:
 
         return updated_user
 
-
     async def delete_user(self, user_id: UUID) -> None:
         is_deleted = await self._user_repository.delete(user_id)
 
@@ -63,4 +60,3 @@ class UserService:
             raise UserNotFoundException()
 
         return None
-

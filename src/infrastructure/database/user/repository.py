@@ -11,6 +11,7 @@ from src.domain.user.repository import IUserRepository
 from src.infrastructure.database.user.mapper import UserMapper
 from src.infrastructure.database.user.model import UserModel
 
+
 class UserRepository(IUserRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -45,10 +46,7 @@ class UserRepository(IUserRepository):
         result = await self._session.execute(statement)
         users_model = result.scalars().all()
 
-        return [
-            UserMapper.to_entity(model=user)
-            for user in users_model
-        ]
+        return [UserMapper.to_entity(model=user) for user in users_model]
 
     async def get_by_email(self, email: str) -> User | None:
         statement = select(UserModel).where(UserModel.email == email)

@@ -1,13 +1,13 @@
-from datetime import timezone, timedelta, datetime
-from pydantic import BaseModel, Field, ConfigDict
-from uuid import UUID, uuid4
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from uuid import UUID, uuid4
+
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class Artist(BaseModel):
     model_config = ConfigDict(
-        frozen=True,
-        from_attributes=True,
-        str_strip_whitespace=True
+        frozen=True, from_attributes=True, str_strip_whitespace=True
     )
 
     id: UUID = Field(default_factory=uuid4)
@@ -17,25 +17,26 @@ class Artist(BaseModel):
     country: str | None = Field(default=None, max_length=10)
     average_score: Decimal | None = Field(default=None, ge=0.0, le=5.0)
     review_count: int = Field(default=0, ge=0)
-    metadata_updated_at: datetime = Field(
-        default_factory=lambda: datetime.now(timezone.utc)
-    )
+    metadata_updated_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
     def is_stale(self, ttl_days: int = 30) -> bool:
         expiration_date = self.metadata_updated_at + timedelta(days=ttl_days)
-        return datetime.now(timezone.utc) > expiration_date
-
+        return datetime.now(UTC) > expiration_date
 
     def refresh_metadata(
-            self, *, name: str, disambiguation: str | None, country: str | None,  
+        self,
+        *,
+        name: str,
+        disambiguation: str | None,
+        country: str | None,
     ) -> "Artist":
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
         return self.model_copy(
             update={
                 "name": name,
                 "disambiguation": disambiguation,
                 "country": country,
-                "metadata_updated_at": now
+                "metadata_updated_at": now,
             },
-            deep=True
+            deep=True,
         )

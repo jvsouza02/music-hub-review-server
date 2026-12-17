@@ -1,5 +1,7 @@
-from pydantic import BaseModel, ConfigDict, Field
 from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, Field
+
 
 class ArtistResponse(BaseModel):
     id: UUID
@@ -23,15 +25,6 @@ class ArtistSearchResult(BaseModel):
 
 
 class ArtistFiltersParams(BaseModel):
-    limit: int = Field(
-        default=20,
-        ge=1,
-        le=100,
-        description="Quantidade de itens"
-    )
+    limit: int = Field(default=20, ge=1, le=100, description="Quantidade de itens")
 
-    offset: int = Field(
-        default=0,
-        ge=0,
-        description="Pular X itens"
-    )
+    offset: int = Field(default=0, ge=0, description="Pular X itens")

@@ -2,8 +2,8 @@ import unittest
 from uuid import uuid4
 
 from src.domain.album_track.entity import AlbumTrack
-from src.infrastructure.database.album_track.model import AlbumTrackModel
 from src.infrastructure.database.album.model import AlbumModel
+from src.infrastructure.database.album_track.model import AlbumTrackModel
 
 
 class AlbumTrackModelTests(unittest.TestCase):
@@ -38,14 +38,9 @@ class AlbumTrackModelTests(unittest.TestCase):
             for constraint in AlbumTrackModel.__table__.constraints
         }
 
-        position_constraint = constraints[
-            "uq_album_track_album_position"
-        ]
+        position_constraint = constraints["uq_album_track_album_position"]
 
-        column_names = [
-            column.name
-            for column in position_constraint.columns
-        ]
+        column_names = [column.name for column in position_constraint.columns]
 
         self.assertEqual(
             column_names,
@@ -114,9 +109,7 @@ class AlbumTrackModelTests(unittest.TestCase):
             AlbumModel.__table__.columns,
         )
 
-        self.assertTrue(
-            AlbumModel.__table__.columns["release_mbid"].nullable
-        )
+        self.assertTrue(AlbumModel.__table__.columns["release_mbid"].nullable)
 
 
 if __name__ == "__main__":

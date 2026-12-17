@@ -1,11 +1,10 @@
 import unittest
-
 from decimal import Decimal
 from types import SimpleNamespace
 from uuid import uuid4
 
-from src.application.artist.services import ArtistService
 from src.application.album.services import AlbumService
+from src.application.artist.services import ArtistService
 from src.application.track.services import TrackService
 
 
@@ -25,12 +24,14 @@ class FakeMusicBrainzClient:
         limit: int = 25,
         offset: int = 0,
     ):
-        self.calls.append({
-            "query": query,
-            "entity_type": entity_type,
-            "limit": limit,
-            "offset": offset,
-        })
+        self.calls.append(
+            {
+                "query": query,
+                "entity_type": entity_type,
+                "limit": limit,
+                "offset": offset,
+            }
+        )
 
         return self.results.get(entity_type, [])
 
@@ -51,11 +52,7 @@ class FakeArtistRepository:
 
         mbids = set(artist_mbids)
 
-        return [
-            artist
-            for artist in self.artists
-            if artist.mbid in mbids
-        ]
+        return [artist for artist in self.artists if artist.mbid in mbids]
 
 
 class FakeAlbumRepository:
@@ -74,11 +71,7 @@ class FakeAlbumRepository:
 
         mbids = set(album_mbids)
 
-        return [
-            album
-            for album in self.albums
-            if album.mbid in mbids
-        ]
+        return [album for album in self.albums if album.mbid in mbids]
 
 
 class FakeTrackRepository:
@@ -156,9 +149,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
             )
         ]
 
-        results = await self.artist_service.search_artists(
-            " Radiohead "
-        )
+        results = await self.artist_service.search_artists(" Radiohead ")
 
         self.assertEqual(len(results), 1)
 
@@ -201,9 +192,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
             }
         ]
 
-        results = await self.artist_service.search_artists(
-            "External Artist"
-        )
+        results = await self.artist_service.search_artists("External Artist")
 
         self.assertEqual(len(results), 1)
         self.assertIsNone(results[0]["average_score"])
@@ -285,9 +274,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
             }
         ]
 
-        results = await self.album_service.search_albums(
-            "External Album"
-        )
+        results = await self.album_service.search_albums("External Album")
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["mbid"], release_group_mbid)
@@ -334,8 +321,9 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(album_results, [])
         self.assertEqual(self.musicbrainz.calls, [])
 
-
-    async def test_local_artist_search_returns_database_records_without_musicbrainz(self):
+    async def test_local_artist_search_returns_database_records_without_musicbrainz(
+        self,
+    ):
         artist_mbid = str(uuid4())
         self.artist_repository.local_search_artists = [
             SimpleNamespace(
@@ -404,6 +392,7 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(results[0]["artist_name"], "Sleep Token")
         self.assertEqual(results[0]["average_score"], 4.7)
         self.assertEqual(self.musicbrainz.calls, [])
+
 
 if __name__ == "__main__":
     unittest.main()

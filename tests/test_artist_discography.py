@@ -201,13 +201,9 @@ class ArtistDiscographyRouterTests(unittest.IsolatedAsyncioTestCase):
             ]
         )
 
-        self.app.dependency_overrides[get_artist_service] = (
-            lambda: self.artist_service
-        )
+        self.app.dependency_overrides[get_artist_service] = lambda: self.artist_service
 
-        self.app.dependency_overrides[get_album_service] = (
-            lambda: self.album_service
-        )
+        self.app.dependency_overrides[get_album_service] = lambda: self.album_service
 
         self.client = AsyncClient(
             transport=ASGITransport(app=self.app),
@@ -242,9 +238,7 @@ class ArtistDiscographyRouterTests(unittest.IsolatedAsyncioTestCase):
             ],
         )
 
-        self.artist_service.get_artist_by_id.assert_awaited_once_with(
-            self.artist_id
-        )
+        self.artist_service.get_artist_by_id.assert_awaited_once_with(self.artist_id)
 
         self.album_service.get_artist_discography.assert_awaited_once_with(
             artist_mbid=self.artist_mbid,

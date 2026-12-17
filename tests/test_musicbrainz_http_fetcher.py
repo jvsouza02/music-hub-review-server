@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from types import SimpleNamespace
 from unittest.mock import patch
@@ -14,7 +14,6 @@ from src.infrastructure.external.musicbrainz.http_fetcher import (
 
 
 class RetryAfterTests(unittest.TestCase):
-
     def setUp(self):
         self.now = datetime(
             2026,
@@ -23,7 +22,7 @@ class RetryAfterTests(unittest.TestCase):
             18,
             0,
             0,
-            tzinfo=timezone.utc,
+            tzinfo=UTC,
         )
 
     def test_parses_seconds(self):

@@ -1,12 +1,16 @@
-from src.infrastructure.database.base import Base
-from uuid import UUID
 from datetime import datetime
-from sqlalchemy import String, Boolean, DateTime, func, Enum as SQLEnum
+from uuid import UUID
+
+from sqlalchemy import Boolean, DateTime, String, func
+from sqlalchemy import Enum as SQLEnum
 from sqlalchemy.orm import Mapped, mapped_column
+
 from src.domain.user.entity import UserRole
+from src.infrastructure.database.base import Base
+
 
 class UserModel(Base):
-    __tablename__  = "users"
+    __tablename__ = "users"
 
     id: Mapped[UUID] = mapped_column(primary_key=True)
     username: Mapped[str] = mapped_column(String(100), nullable=False)
@@ -21,8 +25,5 @@ class UserModel(Base):
     )
 
     updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        onupdate=func.now()
+        DateTime(timezone=True), server_default=func.now(), onupdate=func.now()
     )
-    

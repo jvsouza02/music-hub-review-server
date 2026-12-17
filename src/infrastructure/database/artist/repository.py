@@ -11,6 +11,7 @@ from src.infrastructure.database.artist.mapper import ArtistMapper
 from src.infrastructure.database.artist.model import ArtistModel
 from src.infrastructure.database.search_utils import escape_like_query
 
+
 class ArtistRepository(IArtistRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -25,9 +26,7 @@ class ArtistRepository(IArtistRepository):
         return ArtistMapper.to_entity(artist_model)
 
     async def get_by_id(self, artist_id: UUID) -> Artist | None:
-        statement = select(ArtistModel).where(
-            ArtistModel.id == artist_id
-        )
+        statement = select(ArtistModel).where(ArtistModel.id == artist_id)
 
         result = await self._session.execute(statement)
         artist_model = result.scalar_one_or_none()
@@ -49,10 +48,7 @@ class ArtistRepository(IArtistRepository):
 
         result = await self._session.execute(statement)
 
-        return [
-            ArtistMapper.to_entity(model)
-            for model in result.scalars().all()
-        ]
+        return [ArtistMapper.to_entity(model) for model in result.scalars().all()]
 
     async def lock_by_ids(self, artist_ids: list[UUID]) -> None:
         if not artist_ids:
@@ -68,9 +64,7 @@ class ArtistRepository(IArtistRepository):
         await self._session.execute(statement)
 
     async def get_by_mbid(self, artist_mbid: str) -> Artist | None:
-        statement = select(ArtistModel).where(
-            ArtistModel.mbid == artist_mbid
-        )
+        statement = select(ArtistModel).where(ArtistModel.mbid == artist_mbid)
 
         result = await self._session.execute(statement)
         artist_model = result.scalar_one_or_none()
@@ -87,9 +81,7 @@ class ArtistRepository(IArtistRepository):
         if not artist_mbids:
             return []
 
-        statement = select(ArtistModel).where(
-            ArtistModel.mbid.in_(artist_mbids)
-        )
+        statement = select(ArtistModel).where(ArtistModel.mbid.in_(artist_mbids))
 
         result = await self._session.execute(statement)
 
@@ -130,10 +122,7 @@ class ArtistRepository(IArtistRepository):
         )
 
         result = await self._session.execute(statement)
-        return [
-            ArtistMapper.to_entity(model)
-            for model in result.scalars().all()
-        ]
+        return [ArtistMapper.to_entity(model) for model in result.scalars().all()]
 
     async def get_all(
         self,

@@ -29,12 +29,8 @@ class TrackModelTests(unittest.TestCase):
         self.assertEqual(track.position, 4)
 
     def test_legacy_album_columns_are_nullable(self):
-        self.assertTrue(
-            TrackModel.__table__.columns["album_id"].nullable
-        )
-        self.assertTrue(
-            TrackModel.__table__.columns["position"].nullable
-        )
+        self.assertTrue(TrackModel.__table__.columns["album_id"].nullable)
+        self.assertTrue(TrackModel.__table__.columns["position"].nullable)
 
     def test_track_model_has_no_album_position_unique_constraint(self):
         constraints = [

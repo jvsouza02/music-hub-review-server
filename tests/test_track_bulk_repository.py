@@ -1,5 +1,5 @@
 import unittest
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
@@ -37,7 +37,7 @@ class TrackBulkRepositoryTests(unittest.IsolatedAsyncioTestCase):
             review_count=track.review_count,
             album_id=None,
             position=None,
-            metadata_updated_at=datetime.now(timezone.utc),
+            metadata_updated_at=datetime.now(UTC),
         )
 
     def make_upsert_result(self, models):

@@ -9,6 +9,7 @@ from src.infrastructure.database.artist.repository import ArtistRepository
 from src.infrastructure.database.connection import get_db
 from src.presentation.api.v1.deps import get_musicbrainz_client
 
+
 async def get_artist_service(
     session: Annotated[AsyncSession, Depends(get_db, scope="function")],
     musicbrainz_client: Annotated[

@@ -28,13 +28,11 @@ class FakeTrackRepository:
 
     async def get_by_mbids_with_album_mbids(self, mbids):
         return [
-            self.tracks_by_mbid[mbid]
-            for mbid in mbids
-            if mbid in self.tracks_by_mbid
+            self.tracks_by_mbid[mbid] for mbid in mbids if mbid in self.tracks_by_mbid
         ]
 
     async def get_all_with_album_mbids(self, limit, offset):
-        return self.all_tracks[offset:offset + limit]
+        return self.all_tracks[offset : offset + limit]
 
 
 class FakeMusicBrainzClient:
@@ -86,9 +84,7 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         track = make_track()
         album_mbid = str(uuid4())
 
-        self.repository.all_tracks = [
-            (track, album_mbid)
-        ]
+        self.repository.all_tracks = [(track, album_mbid)]
 
         result = await self.service.get_all_tracks(
             limit=20,
@@ -113,9 +109,7 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
             {
                 "id": track.mbid,
                 "title": "Test Track",
-                "artist-credit": [
-                    {"name": "Test Artist"}
-                ],
+                "artist-credit": [{"name": "Test Artist"}],
                 "releases": [
                     {
                         "id": musicbrainz_album_mbid,
@@ -140,9 +134,7 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
             {
                 "id": track_mbid,
                 "title": "External Track",
-                "artist-credit": [
-                    {"name": "External Artist"}
-                ],
+                "artist-credit": [{"name": "External Artist"}],
                 "releases": [
                     {
                         "id": release_mbid,
@@ -209,7 +201,6 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result["album_mbid"], release_group_mbid)
         self.assertNotEqual(result["album_mbid"], release_mbid)
 
-
     async def test_blank_search_does_not_call_musicbrainz(self):
         result = await self.service.search_tracks("   !!!   ")
 
@@ -268,9 +259,7 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         track = make_track()
         album_mbid = str(uuid4())
 
-        self.repository.tracks_by_album[track.album_id] = [
-            (track, album_mbid)
-        ]
+        self.repository.tracks_by_album[track.album_id] = [(track, album_mbid)]
 
         result = await self.service.get_track_by_album(track.album_id)
 

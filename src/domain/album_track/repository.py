@@ -9,20 +9,17 @@ class IAlbumTrackRepository(ABC):
     async def get_by_album(
         self,
         album_id: UUID,
-    ) -> list[AlbumTrack]:
-        ...
+    ) -> list[AlbumTrack]: ...
 
     @abstractmethod
     async def get_by_track(
         self,
         track_id: UUID,
-    ) -> list[AlbumTrack]:
-        ...
+    ) -> list[AlbumTrack]: ...
 
     @abstractmethod
     async def replace_for_album(
         self,
         album_id: UUID,
         associations: list[AlbumTrack],
-    ) -> None:
-        ...
+    ) -> None: ...

@@ -1,12 +1,15 @@
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
-from src.presentation.api.v1.router import api_v1_router
-from src.domain.global_exception import GlobalException
+
 from src.core.config import settings
-from contextlib import asynccontextmanager
-from collections.abc import AsyncGenerator
+from src.domain.global_exception import GlobalException
 from src.infrastructure.external.musicbrainz.client import MusicBrainzClient
+from src.presentation.api.v1.router import api_v1_router
+
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
@@ -23,11 +26,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None, None]:
     finally:
         await musicbrainz_client.aclose()
 
-app = FastAPI(
-    title=settings.PROJECT_NAME,
-    version=settings.VERSION,
-    lifespan=lifespan
-)
+
+app = FastAPI(title=settings.PROJECT_NAME, version=settings.VERSION, lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -59,12 +59,10 @@ app.include_router(api_v1_router)
 
 @app.exception_handler(GlobalException)
 async def global_exception_handler(
-    request: Request,
-    exception: GlobalException
+    request: Request, exception: GlobalException
 ) -> JSONResponse:
     return JSONResponse(
-        status_code=exception.status_code,
-        content={"detail": exception.message}
+        status_code=exception.status_code, content={"detail": exception.message}
     )
 
 
@@ -73,5 +71,5 @@ def health_check():
     return {
         "status": "healthy",
         "version": settings.VERSION,
-        "message": "Music Hub Review Server is running!"
+        "message": "Music Hub Review Server is running!",
     }
