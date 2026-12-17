@@ -1,17 +1,23 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import Any, cast
 from uuid import uuid4
 
 from src.application.album.services import AlbumService
+from src.application.artist.services import ArtistService
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.album.entity import Album
 from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
 )
+from src.domain.album.repository import IAlbumRepository
+from src.domain.album_track.repository import IAlbumTrackRepository
 from src.domain.artist.entity import Artist
 from src.domain.artist.exceptions import ArtistNotFoundException
 from src.domain.track.entity import Track
+from src.domain.track.repository import ITrackRepository
 
 
 class FakeAlbumRepository:
@@ -104,7 +110,7 @@ class FakeAlbumRepository:
 
 
 class FakeMusicBrainzClient:
-    def __init__(self, release_data=None):
+    def __init__(self, release_data: dict[str, Any] | None = None):
         self.release_data = release_data
         self.calls = []
 
@@ -209,7 +215,7 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
             country="US",
         )
 
-        self.release_data = {
+        self.release_data: dict[str, Any] = {
             "id": self.album_mbid,
             "release-group": {
                 "id": self.release_group_mbid,
@@ -277,11 +283,14 @@ class AlbumDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.album_track_repository = FakeAlbumTrackRepository()
 
         self.service = AlbumService(
-            album_repository=self.album_repository,
-            musicbrainz_client=self.musicbrainz,
-            artist_service=self.artist_service,
-            track_repository=self.track_repository,
-            album_track_repository=self.album_track_repository,
+            album_repository=cast(IAlbumRepository, self.album_repository),
+            musicbrainz_client=cast(IMusicBrainzClient, self.musicbrainz),
+            artist_service=cast(ArtistService, self.artist_service),
+            track_repository=cast(ITrackRepository, self.track_repository),
+            album_track_repository=cast(
+                IAlbumTrackRepository,
+                self.album_track_repository,
+            ),
         )
 
     async def test_fetches_and_persists_album_not_in_database(self):

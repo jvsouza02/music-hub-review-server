@@ -2,6 +2,7 @@ import unittest
 from datetime import UTC, datetime, timedelta
 from email.utils import format_datetime
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import patch
 
 import httpx
@@ -11,6 +12,7 @@ from src.infrastructure.external.musicbrainz.http_fetcher import (
     _parse_retry_after,
     _retry_wait,
 )
+from src.infrastructure.external.musicbrainz.token_bucket import TokenBucket
 
 
 class RetryAfterTests(unittest.TestCase):
@@ -37,6 +39,8 @@ class RetryAfterTests(unittest.TestCase):
 
         result = _parse_retry_after(header, now=self.now)
 
+        self.assertIsNotNone(result)
+        assert result is not None
         self.assertAlmostEqual(result, 10.0)
 
     def test_returns_zero_for_past_http_date(self):
@@ -167,7 +171,7 @@ class MusicBrainzRateLimitLoggingTests(unittest.IsolatedAsyncioTestCase):
         fetcher = MusicBrainzFetcher(
             base_url="https://musicbrainz.org/ws/2",
             headers={"User-Agent": "MusicHubReview-test/1.0 (test@example.invalid)"},
-            token_bucket=ImmediateTokenBucket(),
+            token_bucket=cast(TokenBucket, ImmediateTokenBucket()),
         )
         await fetcher._client.aclose()
         fetcher._client = httpx.AsyncClient(

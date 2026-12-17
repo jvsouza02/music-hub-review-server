@@ -300,8 +300,6 @@ class ReviewService:
             if review.user_id != current_user_id:
                 raise NotAuthorizedUser()
 
-            new_score = Score.from_float(new_score_value)
-
         if update_body is None:
             update_body = new_body is not None
 

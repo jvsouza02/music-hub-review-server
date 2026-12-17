@@ -1,7 +1,8 @@
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import delete, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,4 +96,4 @@ class UserRepository(IUserRepository):
         statement = delete(UserModel).where(UserModel.id == user_id)
         result = await self._session.execute(statement)
 
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0

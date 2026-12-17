@@ -65,10 +65,15 @@ async def get_recent_community_reviews(
     ],
     filters: Annotated[ReviewFiltersParams, Query()],
 ) -> list[CommunityReviewResponse]:
-    return await review_service.get_recent_reviews(
+    reviews = await review_service.get_recent_reviews(
         limit=filters.limit,
         offset=filters.offset,
     )
+
+    return [
+        CommunityReviewResponse.model_validate(review, from_attributes=True)
+        for review in reviews
+    ]
 
 
 @review_router.get(

@@ -1,8 +1,11 @@
 import unittest
+from typing import cast
 from uuid import uuid4
 
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.application.track.services import TrackService
 from src.domain.track.entity import Track
+from src.domain.track.repository import ITrackRepository
 
 
 class FakeTrackRepository:
@@ -65,8 +68,8 @@ class TrackServiceAlbumMbidTests(unittest.IsolatedAsyncioTestCase):
         self.musicbrainz = FakeMusicBrainzClient()
 
         self.service = TrackService(
-            self.repository,
-            self.musicbrainz,
+            cast(ITrackRepository, self.repository),
+            cast(IMusicBrainzClient, self.musicbrainz),
         )
 
     async def test_get_track_by_id_includes_album_mbid(self):

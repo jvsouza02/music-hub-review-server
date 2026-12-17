@@ -211,17 +211,18 @@ class TrackService:
                 }
             )
 
-        exact_matches = [
-            result
-            for result in results
+        normalized_query_folded = normalized_query.casefold()
+        exact_matches = []
+
+        for result in results:
+            title = result.get("title")
+            artist_name = result.get("artist_name")
+
             if any(
-                normalized_query.casefold() in value.casefold()
-                for value in (
-                    result["title"] or "",
-                    result["artist_name"] or "",
-                )
-            )
-        ]
+                isinstance(value, str) and normalized_query_folded in value.casefold()
+                for value in (title, artist_name)
+            ):
+                exact_matches.append(result)
         if exact_matches:
             results = exact_matches
 

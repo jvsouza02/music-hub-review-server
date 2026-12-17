@@ -1,8 +1,12 @@
 import asyncio
 import unittest
+from typing import cast
 
+from src.infrastructure.cache.redis_client import RedisClient
 from src.infrastructure.external.musicbrainz.cache import SimpleTTLCache
+from src.infrastructure.external.musicbrainz.circuit_breaker import CircuitBreaker
 from src.infrastructure.external.musicbrainz.client import MusicBrainzClient
+from src.infrastructure.external.musicbrainz.http_fetcher import MusicBrainzFetcher
 
 
 class FakeRedis:
@@ -41,9 +45,9 @@ class MusicBrainzReleaseBrowseTests(unittest.IsolatedAsyncioTestCase):
     def create_client(self, response):
         client = object.__new__(MusicBrainzClient)
 
-        client._redis = FakeRedis()
-        client._fetcher = FakeFetcher(response)
-        client._breaker = FakeBreaker()
+        client._redis = cast(RedisClient, FakeRedis())
+        client._fetcher = cast(MusicBrainzFetcher, FakeFetcher(response))
+        client._breaker = cast(CircuitBreaker, FakeBreaker())
         client._inflight = {}
         client._inflight_lock = asyncio.Lock()
         client._local_cache = SimpleTTLCache(max_size=100)

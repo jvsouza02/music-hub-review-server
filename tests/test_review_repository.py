@@ -1,9 +1,11 @@
 from datetime import UTC, datetime
 from types import SimpleNamespace
+from typing import cast
 from unittest import IsolatedAsyncioTestCase
 from unittest.mock import AsyncMock, Mock, patch
 from uuid import uuid4
 
+from sqlalchemy import Table
 from sqlalchemy.dialects import postgresql
 
 from src.domain.review.community_review import CommunityReview
@@ -23,16 +25,19 @@ class ReviewRepositoryTests(IsolatedAsyncioTestCase):
         self.review_id = uuid4()
 
     def test_review_uses_partial_unique_index(self):
+        table = cast(Table, ReviewModel.__table__)
+
         index = next(
             (
                 item
-                for item in ReviewModel.__table__.indexes
+                for item in table.indexes
                 if item.name == "uq_review_user_track_active"
             ),
             None,
         )
 
         self.assertIsNotNone(index)
+        assert index is not None
         self.assertTrue(index.unique)
 
         column_names = [column.name for column in index.columns]
@@ -169,7 +174,10 @@ class ReviewRepositoryTests(IsolatedAsyncioTestCase):
 
         self.assertEqual(len(reviews), 1)
         self.assertIsInstance(reviews[0], CommunityReview)
-        self.assertEqual(reviews[0].author.username, "MusicFan")
+        author = reviews[0].author
+        self.assertIsNotNone(author)
+        assert author is not None
+        self.assertEqual(author.username, "MusicFan")
         self.assertEqual(reviews[0].track.title, "Numb")
         self.assertEqual(reviews[0].track.artist_name, "Linkin Park")
         self.assertEqual(reviews[0].track.album_title, "Meteora")

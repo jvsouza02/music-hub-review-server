@@ -1,4 +1,5 @@
 # Import user types, repository contracts, exceptions, and password hashing.
+from typing import Any
 from uuid import UUID
 
 from src.core.security import generate_password_hash
@@ -42,7 +43,11 @@ class UserService:
     async def get_users(self) -> list[User]:
         return await self._user_repository.get_all()
 
-    async def edit_user(self, user_id: UUID, **update_data) -> User:
+    async def edit_user(
+        self,
+        user_id: UUID,
+        **update_data: Any,
+    ) -> User:
         if update_data.get("password"):
             update_data["password"] = generate_password_hash(update_data["password"])
 

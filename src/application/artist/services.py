@@ -178,11 +178,14 @@ class ArtistService:
                 }
             )
 
-        exact_matches = [
-            result
-            for result in results
-            if normalized_query.casefold() in result["name"].casefold()
-        ]
+        normalized_query_folded = normalized_query.casefold()
+        exact_matches = []
+
+        for result in results:
+            name = result.get("name")
+
+            if isinstance(name, str) and normalized_query_folded in name.casefold():
+                exact_matches.append(result)
         if exact_matches:
             results = exact_matches
 

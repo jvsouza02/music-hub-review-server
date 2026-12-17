@@ -1,16 +1,22 @@
 import unittest
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Any, cast
 from uuid import uuid4
 
 from src.application.album.services import AlbumService
+from src.application.artist.services import ArtistService
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.album.entity import Album
 from src.domain.album.exceptions import (
     AlbumMetadataUnavailableException,
     AlbumNotFoundException,
 )
+from src.domain.album.repository import IAlbumRepository
+from src.domain.album_track.repository import IAlbumTrackRepository
 from src.domain.artist.entity import Artist
 from src.domain.track.entity import Track
+from src.domain.track.repository import ITrackRepository
 
 
 class FakeAlbumRepository:
@@ -93,9 +99,9 @@ class FakeAlbumRepository:
 class FakeMusicBrainzClient:
     def __init__(
         self,
-        release_group=None,
-        releases=None,
-        release_data=None,
+        release_group: dict[str, Any] | None = None,
+        releases: list[dict[str, Any]] | None = None,
+        release_data: dict[str, Any] | None = None,
     ):
         self.release_group = release_group
         self.releases = releases or []
@@ -229,14 +235,14 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             country="US",
         )
 
-        self.release_group = {
+        self.release_group: dict[str, Any] = {
             "id": self.release_group_mbid,
             "title": "Hybrid Theory",
             "primary-type": "Album",
             "first-release-date": "2000-10-24",
         }
 
-        self.release_data = {
+        self.release_data: dict[str, Any] = {
             "id": self.selected_release_mbid,
             "release-group": {
                 "id": self.release_group_mbid,
@@ -271,7 +277,7 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
             ],
         }
 
-        self.releases = [
+        self.releases: list[dict[str, Any]] = [
             {
                 "id": self.earlier_release_mbid,
                 "status": "Official",
@@ -320,11 +326,14 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
         self.artist_service = FakeArtistService(self.artist)
 
         self.service = AlbumService(
-            album_repository=self.album_repository,
-            musicbrainz_client=self.musicbrainz,
-            artist_service=self.artist_service,
-            track_repository=self.track_repository,
-            album_track_repository=self.album_track_repository,
+            album_repository=cast(IAlbumRepository, self.album_repository),
+            musicbrainz_client=cast(IMusicBrainzClient, self.musicbrainz),
+            artist_service=cast(ArtistService, self.artist_service),
+            track_repository=cast(ITrackRepository, self.track_repository),
+            album_track_repository=cast(
+                IAlbumTrackRepository,
+                self.album_track_repository,
+            ),
         )
 
     async def test_returns_fresh_local_album_with_tracks_without_musicbrainz_requests(
@@ -527,7 +536,9 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_rejects_release_group_that_is_not_an_album(self):
-        self.musicbrainz.release_group["primary-type"] = "Single"
+        release_group = self.musicbrainz.release_group
+        assert release_group is not None
+        release_group["primary-type"] = "Single"
 
         with self.assertRaises(AlbumNotFoundException):
             await self.service.get_album_by_release_group_mbid(
@@ -540,7 +551,9 @@ class AlbumReleaseGroupDetailsTests(unittest.IsolatedAsyncioTestCase):
         )
 
     async def test_rejects_release_group_with_mismatched_id(self):
-        self.musicbrainz.release_group["id"] = str(uuid4())
+        release_group = self.musicbrainz.release_group
+        assert release_group is not None
+        release_group["id"] = str(uuid4())
 
         with self.assertRaises(AlbumNotFoundException):
             await self.service.get_album_by_release_group_mbid(

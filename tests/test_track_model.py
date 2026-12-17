@@ -1,5 +1,8 @@
 import unittest
+from typing import cast
 from uuid import uuid4
+
+from sqlalchemy import Table, UniqueConstraint
 
 from src.domain.track.entity import Track
 from src.infrastructure.database.track.model import TrackModel
@@ -33,10 +36,12 @@ class TrackModelTests(unittest.TestCase):
         self.assertTrue(TrackModel.__table__.columns["position"].nullable)
 
     def test_track_model_has_no_album_position_unique_constraint(self):
+        table = cast(Table, TrackModel.__table__)
+
         constraints = [
             set(constraint.columns.keys())
-            for constraint in TrackModel.__table__.constraints
-            if constraint.__class__.__name__ == "UniqueConstraint"
+            for constraint in table.constraints
+            if isinstance(constraint, UniqueConstraint)
         ]
 
         self.assertNotIn(

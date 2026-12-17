@@ -1,8 +1,9 @@
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
 from sqlalchemy import func, select, update
+from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.review.community_review import (
@@ -297,4 +298,4 @@ class ReviewRepository(IReviewRepository):
 
         result = await self._session.execute(statement)
 
-        return result.rowcount > 0
+        return cast(CursorResult[Any], result).rowcount > 0

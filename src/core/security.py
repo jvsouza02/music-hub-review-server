@@ -5,7 +5,7 @@ import jwt
 
 from .config import settings
 
-encode_value: str = settings.model_config["env_file_encoding"]
+encode_value: str = settings.model_config.get("env_file_encoding") or "utf-8"
 
 
 def verify_password(password: str, hashed_password: str) -> bool:

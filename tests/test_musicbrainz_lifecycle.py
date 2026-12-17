@@ -1,8 +1,9 @@
 import unittest
 from types import SimpleNamespace
+from typing import cast
 from unittest.mock import AsyncMock, Mock, patch
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 
 from src.main import lifespan
 from src.presentation.api.v1.deps import get_musicbrainz_client
@@ -43,7 +44,7 @@ class MusicBrainzLifecycleTests(unittest.IsolatedAsyncioTestCase):
             )
         )
 
-        result = get_musicbrainz_client(request)
+        result = get_musicbrainz_client(cast(Request, request))
 
         self.assertIs(result, expected_client)
 

@@ -33,7 +33,8 @@ user_router = APIRouter(prefix="/users", tags=["User"])
 async def get_users(
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> list[UserResponseSchema]:
-    return await user_service.get_users()
+    users = await user_service.get_users()
+    return [UserResponseSchema.model_validate(user) for user in users]
 
 
 @user_router.get(
@@ -45,7 +46,7 @@ async def get_users(
 async def get_me(
     current_user: Annotated[User, Depends(get_current_user)],
 ) -> UserResponseSchema:
-    return current_user
+    return UserResponseSchema.model_validate(current_user)
 
 
 @user_router.get(
@@ -59,7 +60,8 @@ async def get_public_users(
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> list[UserPublicSchema]:
     unique_ids = list(dict.fromkeys(ids))
-    return await user_service.get_public_users(unique_ids)
+    users = await user_service.get_public_users(unique_ids)
+    return [UserPublicSchema.model_validate(user) for user in users]
 
 
 @user_router.get(
@@ -72,7 +74,8 @@ async def get_user(
     user_id: Annotated[UUID, Path()],
     user_service: Annotated[UserService, Depends(get_user_service)],
 ):
-    return await user_service.get_user(user_id)
+    user = await user_service.get_user(user_id)
+    return UserPublicSchema.model_validate(user)
 
 
 @user_router.post(
@@ -86,7 +89,8 @@ async def create_user(
     data: Annotated[UserCreateSchema, Body()],
     user_service: Annotated[UserService, Depends(get_user_service)],
 ) -> UserResponseSchema:
-    return await user_service.create_user(**data.model_dump())
+    user = await user_service.create_user(**data.model_dump())
+    return UserResponseSchema.model_validate(user)
 
 
 @user_router.patch(
@@ -104,7 +108,11 @@ async def update_user(
     data: Annotated[UserUpdateSchema, Body()],
     user_service: Annotated[UserService, Depends(get_user_service)],
 ):
-    return await user_service.edit_user(user_id, **data.model_dump(exclude_unset=True))
+    user = await user_service.edit_user(
+        user_id,
+        **data.model_dump(exclude_unset=True),
+    )
+    return UserResponseSchema.model_validate(user)
 
 
 @user_router.delete(

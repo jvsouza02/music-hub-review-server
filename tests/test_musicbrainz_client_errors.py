@@ -1,16 +1,22 @@
 import asyncio
 import unittest
+from typing import cast
 
 import httpx
 from redis.exceptions import RedisError
 
 from src.domain.music.exceptions import MusicCatalogUnavailableException
+from src.infrastructure.cache.redis_client import RedisClient
 from src.infrastructure.external.musicbrainz.cache import SimpleTTLCache
 from src.infrastructure.external.musicbrainz.circuit_breaker import (
+    CircuitBreaker,
     CircuitOpenError,
 )
 from src.infrastructure.external.musicbrainz.client import MusicBrainzClient
-from src.infrastructure.external.musicbrainz.http_fetcher import _should_retry
+from src.infrastructure.external.musicbrainz.http_fetcher import (
+    MusicBrainzFetcher,
+    _should_retry,
+)
 
 
 def create_http_error(status_code: int) -> httpx.HTTPStatusError:
@@ -95,12 +101,16 @@ class FakeBreaker:
 
 
 class MusicBrainzClientErrorTests(unittest.IsolatedAsyncioTestCase):
-    def create_client(self, fetcher, breaker=None):
+    def create_client(
+        self,
+        fetcher: FakeFetcher,
+        breaker: FakeBreaker | None = None,
+    ):
         client = object.__new__(MusicBrainzClient)
 
-        client._redis = FakeRedis()
-        client._fetcher = fetcher
-        client._breaker = breaker or FakeBreaker()
+        client._redis = cast(RedisClient, FakeRedis())
+        client._fetcher = cast(MusicBrainzFetcher, fetcher)
+        client._breaker = cast(CircuitBreaker, breaker or FakeBreaker())
 
         client._inflight = {}
         client._inflight_lock = asyncio.Lock()

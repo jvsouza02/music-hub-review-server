@@ -1,4 +1,5 @@
 from abc import ABC, abstractmethod
+from typing import Any
 from uuid import UUID
 
 from .entity import User
@@ -18,10 +19,14 @@ class IUserRepository(ABC):
     async def get_by_ids(self, user_ids: list[UUID]) -> list[User]: ...
 
     @abstractmethod
-    async def get_all(self) -> list[User] | None: ...
+    async def get_all(self) -> list[User]: ...
 
     @abstractmethod
-    async def update(self, user_id: UUID, user: User) -> User | None: ...
+    async def update(
+        self,
+        user_id: UUID,
+        update_data: dict[str, Any],
+    ) -> User | None: ...
 
     @abstractmethod
     async def delete(self, user_id: UUID) -> bool: ...

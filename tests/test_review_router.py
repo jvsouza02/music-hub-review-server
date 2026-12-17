@@ -20,15 +20,6 @@ os.environ.setdefault("REDIS_URL", "redis://localhost:6379/0")
 os.environ.setdefault("SECRET_KEY", "test-only-secret-key")
 os.environ.setdefault("ADMIN_EMAIL", "test@example.com")
 
-import sqlalchemy.ext.asyncio as sqlalchemy_asyncio
-
-_original_create_async_engine = sqlalchemy_asyncio.create_async_engine
-sqlalchemy_asyncio.create_async_engine = lambda *args, **kwargs: Mock(
-    name="test_engine"
-)
-
-sqlalchemy_asyncio.create_async_engine = _original_create_async_engine
-
 
 class ReviewRouterTests(IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
@@ -295,8 +286,12 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json(), expected_review)
         self.review_service.create_review.assert_awaited_once()
+        await_args = self.review_service.create_review.await_args
+        self.assertIsNotNone(await_args)
+        assert await_args is not None
+
         self.assertEqual(
-            self.review_service.create_review.await_args.kwargs["user_id"],
+            await_args.kwargs["user_id"],
             self.user_id,
         )
 

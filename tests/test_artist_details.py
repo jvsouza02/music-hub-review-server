@@ -1,11 +1,14 @@
 import unittest
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
+from typing import cast
 from uuid import uuid4
 
 from src.application.artist.services import ArtistService
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.domain.artist.entity import Artist
 from src.domain.artist.exceptions import ArtistNotFoundException
+from src.domain.artist.repository import IArtistRepository
 
 
 class FakeArtistRepository:
@@ -87,7 +90,10 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        service = ArtistService(repository, musicbrainz)
+        service = ArtistService(
+            cast(IArtistRepository, repository),
+            cast(IMusicBrainzClient, musicbrainz),
+        )
 
         artist = await service.get_artist_by_mbid(artist_mbid)
 
@@ -112,7 +118,10 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
         repository = FakeArtistRepository(local_artist)
         musicbrainz = FakeMusicBrainzClient()
 
-        service = ArtistService(repository, musicbrainz)
+        service = ArtistService(
+            cast(IArtistRepository, repository),
+            cast(IMusicBrainzClient, musicbrainz),
+        )
 
         result = await service.get_artist_by_mbid(artist_mbid)
 
@@ -141,7 +150,10 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        service = ArtistService(repository, musicbrainz)
+        service = ArtistService(
+            cast(IArtistRepository, repository),
+            cast(IMusicBrainzClient, musicbrainz),
+        )
 
         result = await service.get_artist_by_mbid(artist_mbid)
 
@@ -163,7 +175,10 @@ class ArtistDetailsTests(unittest.IsolatedAsyncioTestCase):
             }
         )
 
-        service = ArtistService(repository, musicbrainz)
+        service = ArtistService(
+            cast(IArtistRepository, repository),
+            cast(IMusicBrainzClient, musicbrainz),
+        )
 
         with self.assertRaises(ArtistNotFoundException):
             await service.get_artist_by_mbid(artist_mbid)

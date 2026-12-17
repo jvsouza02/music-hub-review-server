@@ -1,5 +1,8 @@
 import unittest
+from typing import cast
 from uuid import uuid4
+
+from sqlalchemy import Table, UniqueConstraint
 
 from src.domain.album_track.entity import AlbumTrack
 from src.infrastructure.database.album.model import AlbumModel
@@ -33,12 +36,12 @@ class AlbumTrackModelTests(unittest.TestCase):
         )
 
     def test_album_position_is_unique(self):
-        constraints = {
-            constraint.name: constraint
-            for constraint in AlbumTrackModel.__table__.constraints
-        }
+        table = cast(Table, AlbumTrackModel.__table__)
+
+        constraints = {constraint.name: constraint for constraint in table.constraints}
 
         position_constraint = constraints["uq_album_track_album_position"]
+        assert isinstance(position_constraint, UniqueConstraint)
 
         column_names = [column.name for column in position_constraint.columns]
 
@@ -48,10 +51,12 @@ class AlbumTrackModelTests(unittest.TestCase):
         )
 
     def test_track_id_is_not_unique_within_an_album(self):
+        table = cast(Table, AlbumTrackModel.__table__)
+
         unique_constraints = [
             constraint
-            for constraint in AlbumTrackModel.__table__.constraints
-            if getattr(constraint, "unique", False)
+            for constraint in table.constraints
+            if isinstance(constraint, UniqueConstraint)
         ]
 
         unique_column_sets = [

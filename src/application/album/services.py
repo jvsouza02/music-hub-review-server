@@ -831,15 +831,20 @@ class AlbumService:
                 }
             )
 
-        exact_matches = [
-            result
-            for result in results
+        normalized_query_folded = normalized_query.casefold()
+        exact_matches = []
+
+        for result in results:
+            title = result.get("title")
+            artist_name = result.get("artist_name")
+
             if (
-                normalized_query.casefold() in result["title"].casefold()
-                or normalized_query.casefold()
-                in (result["artist_name"] or "").casefold()
-            )
-        ]
+                isinstance(title, str) and normalized_query_folded in title.casefold()
+            ) or (
+                isinstance(artist_name, str)
+                and normalized_query_folded in artist_name.casefold()
+            ):
+                exact_matches.append(result)
         if exact_matches:
             results = exact_matches
 

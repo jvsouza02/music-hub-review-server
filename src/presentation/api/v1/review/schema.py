@@ -12,10 +12,18 @@ class ReviewCreateRequest(BaseModel):
 
 
 class ReviewUpdateRequest(BaseModel):
-    new_score_value: Annotated[float, Field(ge=0.0, le=5.0, multiple_of=0.5)] = Field(
-        default=None
-    )
+    new_score_value: Annotated[
+        float | None,
+        Field(ge=0.0, le=5.0, multiple_of=0.5),
+    ] = None
     new_body: Annotated[str | None, Field(max_length=5000)] = None
+
+    @field_validator("new_score_value", mode="before")
+    @classmethod
+    def reject_explicit_null_score(cls, value: Any) -> Any:
+        if value is None:
+            raise ValueError("new_score_value cannot be null.")
+        return value
 
     @model_validator(mode="after")
     def require_at_least_one_field(self):

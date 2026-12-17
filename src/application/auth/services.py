@@ -75,8 +75,13 @@ class AuthService:
         subject = payload.get("sub")
         token_exp = payload.get("exp")
 
-        if not all(
-            isinstance(value, str) and value for value in (jti, family_id, subject)
+        if (
+            not isinstance(jti, str)
+            or not jti
+            or not isinstance(family_id, str)
+            or not family_id
+            or not isinstance(subject, str)
+            or not subject
         ):
             raise InvalidCredentialsException("Invalid refresh token structure.")
 

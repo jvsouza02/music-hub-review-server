@@ -24,7 +24,12 @@ class RedisClient:
         self._client = Redis.from_url(url, **client_options)
 
     async def get(self, key: str) -> str | None:
-        return await self._client.get(key)
+        value = await self._client.get(key)
+
+        if isinstance(value, bytes):
+            return value.decode("utf-8")
+
+        return value
 
     async def set(
         self,

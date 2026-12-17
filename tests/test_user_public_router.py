@@ -69,7 +69,9 @@ class PublicUsersRouterTests(IsolatedAsyncioTestCase):
         self.user_service.get_public_users.assert_not_awaited()
 
     async def test_limits_batch_to_one_hundred_ids(self):
-        params = [("ids", str(uuid4())) for _ in range(101)]
+        params: list[tuple[str, str | float | None]] = [
+            ("ids", str(uuid4())) for _ in range(101)
+        ]
 
         response = await self.client.get(
             "/api/v1/users/public",

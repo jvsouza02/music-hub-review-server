@@ -1,11 +1,17 @@
 import unittest
 from decimal import Decimal
 from types import SimpleNamespace
+from typing import cast
 from uuid import uuid4
 
 from src.application.album.services import AlbumService
 from src.application.artist.services import ArtistService
+from src.application.interfaces.musicbrainz_client import IMusicBrainzClient
 from src.application.track.services import TrackService
+from src.domain.album.repository import IAlbumRepository
+from src.domain.album_track.repository import IAlbumTrackRepository
+from src.domain.artist.repository import IArtistRepository
+from src.domain.track.repository import ITrackRepository
 
 
 class FakeMusicBrainzClient:
@@ -112,21 +118,24 @@ class CatalogSearchServiceTests(unittest.IsolatedAsyncioTestCase):
         self.album_track_repository = FakeAlbumTrackRepository()
 
         self.artist_service = ArtistService(
-            self.artist_repository,
-            self.musicbrainz,
+            cast(IArtistRepository, self.artist_repository),
+            cast(IMusicBrainzClient, self.musicbrainz),
         )
 
         self.track_service = TrackService(
-            self.track_repository,
-            self.musicbrainz,
+            cast(ITrackRepository, self.track_repository),
+            cast(IMusicBrainzClient, self.musicbrainz),
         )
 
         self.album_service = AlbumService(
-            album_repository=self.album_repository,
-            musicbrainz_client=self.musicbrainz,
+            album_repository=cast(IAlbumRepository, self.album_repository),
+            musicbrainz_client=cast(IMusicBrainzClient, self.musicbrainz),
             artist_service=self.artist_service,
-            track_repository=self.track_repository,
-            album_track_repository=self.album_track_repository,
+            track_repository=cast(ITrackRepository, self.track_repository),
+            album_track_repository=cast(
+                IAlbumTrackRepository,
+                self.album_track_repository,
+            ),
         )
 
     async def test_artist_search_merges_local_ratings(self):

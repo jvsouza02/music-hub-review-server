@@ -27,7 +27,11 @@ class IArtistRepository(ABC):
     ) -> list[Artist]: ...
 
     @abstractmethod
-    async def get_all(self) -> list[Artist]: ...
+    async def get_all(
+        self,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> list[Artist]: ...
 
     @abstractmethod
     async def update_metadata(

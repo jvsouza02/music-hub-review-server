@@ -1,4 +1,5 @@
 import unittest
+from decimal import Decimal
 from unittest.mock import AsyncMock, MagicMock
 from uuid import uuid4
 
@@ -24,7 +25,7 @@ class AggregationRepositoryTransactionTests(unittest.IsolatedAsyncioTestCase):
 
         result = await repository.update_aggregation(
             uuid4(),
-            average_score=4.5,
+            average_score=Decimal("4.5"),
             review_count=3,
         )
 
@@ -38,7 +39,7 @@ class AggregationRepositoryTransactionTests(unittest.IsolatedAsyncioTestCase):
 
         result = await repository.update_aggregation(
             uuid4(),
-            average_score=4.5,
+            average_score=Decimal("4.5"),
             review_count=3,
         )
 
@@ -52,7 +53,7 @@ class AggregationRepositoryTransactionTests(unittest.IsolatedAsyncioTestCase):
 
         result = await repository.update_aggregation(
             uuid4(),
-            average_score=4.5,
+            average_score=Decimal("4.5"),
             review_count=2,
         )
 
