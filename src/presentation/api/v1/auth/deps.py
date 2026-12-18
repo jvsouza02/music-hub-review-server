@@ -50,9 +50,11 @@ async def get_current_user(
         if payload.get("type") != "access":
             raise InvalidCredentialsException()
 
-        user_id = UUID(payload.get("sub"))
-        if not user_id:
+        subject = payload.get("sub")
+        if not isinstance(subject, str) or not subject:
             raise credentials_exception
+
+        user_id = UUID(subject)
     except (jwt.PyJWTError, InvalidCredentialsException, ValueError):
         raise credentials_exception from None
 

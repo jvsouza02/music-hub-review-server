@@ -308,6 +308,56 @@ class ReviewRouterTests(IsolatedAsyncioTestCase):
             current_user_id=self.user_id,
         )
 
+    async def test_gets_review_by_id_through_http_route(self):
+        expected_review = self.create_review_response()
+        self.review_service.get_review_by_id = AsyncMock(return_value=expected_review)
+
+        response = await self.client.get(f"/api/v1/reviews/id/{self.review_id}")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), expected_review)
+        self.review_service.get_review_by_id.assert_awaited_once_with(
+            review_id=self.review_id
+        )
+
+    async def test_lists_reviews_by_user_through_http_route(self):
+        expected_reviews = [self.create_review_response()]
+        self.review_service.get_review_by_user = AsyncMock(
+            return_value=expected_reviews
+        )
+
+        response = await self.client.get(
+            f"/api/v1/reviews/user/{self.user_id}",
+            params={"limit": 7, "offset": 2},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), expected_reviews)
+        self.review_service.get_review_by_user.assert_awaited_once_with(
+            user_id=self.user_id,
+            limit=7,
+            offset=2,
+        )
+
+    async def test_lists_reviews_by_track_through_http_route(self):
+        expected_reviews = [self.create_review_response()]
+        self.review_service.get_review_by_track = AsyncMock(
+            return_value=expected_reviews
+        )
+
+        response = await self.client.get(
+            f"/api/v1/reviews/track/{self.track_id}",
+            params={"limit": 9, "offset": 3},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json(), expected_reviews)
+        self.review_service.get_review_by_track.assert_awaited_once_with(
+            track_id=self.track_id,
+            limit=9,
+            offset=3,
+        )
+
 
 if __name__ == "__main__":
     import unittest

@@ -55,4 +55,4 @@ class RedisClient:
         )
 
     async def close(self) -> None:
-        await self._client.close()
+        await self._client.aclose()
